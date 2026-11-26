@@ -1,0 +1,7 @@
+openai
+pydantic
+pydantic-settings
+sqlalchemy
+psycopg[binary]
+python-dotenv
+email-validator

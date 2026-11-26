@@ -1,15 +1,17 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class ASRConfig(BaseModel):
     model: str = "large-v3"
     language: str = "ar"
-    silence_ms: int = 600          # end-of-speech wait
+    silence_ms: int = 600
     max_utterance_s: int = 15
 
 class BrainConfig(BaseModel):
-    model: str = "gpt-4o-mini"
-    max_history: int = 10          # messages kept
+    model: str = "gemini-3.8-flash"
+    max_history: int = 10
+    timeout: int = 15
+    max_tool_rounds: int = 3
     system_prompt_path: str = "prompts/system_ar.txt"
 
 class TTSConfig(BaseModel):
@@ -19,14 +21,22 @@ class TTSConfig(BaseModel):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_nested_delimiter="__"
+        env_file=".env",
+        env_nested_delimiter="__",
+        extra="ignore"
     )
-    asr: ASRConfig = ASRConfig()
-    brain: BrainConfig = BrainConfig()
-    tts: TTSConfig = TTSConfig()
 
-    # secrets, read from .env
-    llm_api_key: str = ""
+    asr: ASRConfig = Field(default_factory=ASRConfig)
+    brain: BrainConfig = Field(default_factory=BrainConfig)
+    tts: TTSConfig = Field(default_factory=TTSConfig)
+
+    # API keys and database
+    llm_api_key: str = Field(
+        default="",
+        validation_alias="GEMINI_API_KEY"
+    )
+
     tts_api_key: str = ""
+    database_url: str = ""
 
 settings = Settings()
