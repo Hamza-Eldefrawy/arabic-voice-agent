@@ -1,5 +1,7 @@
+from langchain_core.tools import tool
 from langchain_tavily import TavilySearch
 
+@tool
 def web_search(topic: str) -> str:
     """Search the web for information about a topic."""
 
