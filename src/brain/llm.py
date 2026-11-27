@@ -1,8 +1,5 @@
-
 from google import genai
-
 from src.config import settings
-
 
 class LLM:
 
@@ -13,15 +10,18 @@ class LLM:
 
         self.model = settings.brain.model
 
+    
     def generate_response(self, prompt, system_prompt=None):
 
         response = self.client.interactions.create(
             model=self.model,
             input=prompt,
-            system_instruction=system_prompt
+            system_instruction=system_prompt,
+            timeout=60
         )
 
         return response.output_text or ""
+
 
     def stream_response(self, prompt, system_prompt=None):
 

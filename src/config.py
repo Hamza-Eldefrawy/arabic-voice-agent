@@ -30,13 +30,20 @@ class Settings(BaseSettings):
     brain: BrainConfig = Field(default_factory=BrainConfig)
     tts: TTSConfig = Field(default_factory=TTSConfig)
 
-    # API keys and database
     llm_api_key: str = Field(
         default="",
         validation_alias="GEMINI_API_KEY"
     )
 
     tts_api_key: str = ""
+
     database_url: str = ""
+    tavily_api_key: str = ""
+
+    email_sender: str = ""
+    email_app_password: str = ""
+
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
 
 settings = Settings()
