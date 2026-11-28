@@ -1,15 +1,28 @@
 from langchain_core.tools import tool
 from langchain_tavily import TavilySearch
+from src.config import settings
 
 @tool
 def web_search(topic: str) -> str:
-    """Search the web for information about a topic."""
+    """Search the web for current information about a topic."""
 
     search = TavilySearch(
-        max_results=5,
+        max_results=3,
         topic="general",
-        search_depth="advanced"
+        search_depth="basic",
+        tavily_api_key=settings.tavily_api_key,
     )
 
-    results = search.invoke({"query": topic})
-    return str(results)
+    response = search.invoke({"query": topic})
+
+    if not isinstance(response, dict):
+        return str(response)[:500]
+
+    results = response.get("results", [])
+    if not results:
+        return "No results found."
+
+    return "\n".join(
+        f"- {r.get('title', '')}: {r.get('content', '')[:300]}"
+        for r in results
+    )

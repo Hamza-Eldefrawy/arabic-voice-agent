@@ -1,32 +1,43 @@
+
 import requests
 
 from langchain_core.tools import tool
 from src.config import settings
 
+
 @tool
 def send_telegram(message: str) -> str:
-    """Prepare a Telegram message. Do not send it until the user confirms."""
+    """Prepare a Telegram message. It is NOT sent now; the user must confirm first."""
 
     return (
         f"TELEGRAM_PENDING: Message: {message}. "
-        "Ask the user for confirmation before sending."
+        "Read this to the user and ask for confirmation. "
+        "It has NOT been sent."
     )
 
 
 def send_telegram_now(message):
+
+    if not settings.telegram_bot_token or not settings.telegram_chat_id:
+        raise RuntimeError("Telegram configuration is missing.")
+
     url = (
-        "https://api.telegram.org/bot"
-        f"{settings.telegram_bot_token}/sendMessage"
+        f"https://api.telegram.org/"
+        f"bot{settings.telegram_bot_token}/sendMessage"
     )
 
-    response = requests.post(
-        url,
-        json={
-            "chat_id": settings.telegram_chat_id,
-            "text": message
-        },
-        timeout=15
-    )
+    try:
+        response = requests.post(
+            url,
+            json={"chat_id": settings.telegram_chat_id, "text": message},
+            timeout=15,
+        )
 
-    response.raise_for_status()
-    return "Telegram message sent successfully."
+        result = response.json()
+
+        if not result.get("ok"):
+            description = result.get("description", "Unknown Telegram error")
+            raise RuntimeError(f"Telegram API error: {description}")
+
+    except requests.RequestException:
+        raise RuntimeError("Telegram network error") from None

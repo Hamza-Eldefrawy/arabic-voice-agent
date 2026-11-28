@@ -8,11 +8,11 @@ class ASRConfig(BaseModel):
     max_utterance_s: int = 15
 
 class BrainConfig(BaseModel):
-    model: str = "gemini-3.8-flash"
     max_history: int = 10
     timeout: int = 15
     max_tool_rounds: int = 3
-    system_prompt_path: str = "prompts/system_ar.txt"
+    max_tokens: int = 300
+    system_prompt_path: str = "src/brain/prompts/system_ar.txt"
 
 class TTSConfig(BaseModel):
     engine: str = "azure"
@@ -23,25 +23,26 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
         env_nested_delimiter="__",
-        extra="ignore"
+        extra="ignore",
     )
 
     asr: ASRConfig = Field(default_factory=ASRConfig)
     brain: BrainConfig = Field(default_factory=BrainConfig)
     tts: TTSConfig = Field(default_factory=TTSConfig)
 
-    llm_api_key: str = Field(
-        default="",
-        validation_alias="GEMINI_API_KEY"
-    )
+    openai_api_key: str = ""
+    openai_model: str = "gpt-5.4-mini"
+    openai_api_base: str = "https://api.openai.com/v1"
 
-    tts_api_key: str = ""
-
+    tts_api_key: str = ""          
     database_url: str = ""
     tavily_api_key: str = ""
 
-    email_sender: str = ""
-    email_app_password: str = ""
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    email_from: str = ""
 
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""

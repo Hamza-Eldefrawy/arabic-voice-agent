@@ -1,37 +1,36 @@
 from pathlib import Path
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
 class PromptBuilder:
 
-    def __init__(self, memory, system_prompt_path):
+    def __init__(self, system_prompt_path):
+        path = Path(system_prompt_path)
 
-        self.memory = memory
+        if not path.is_absolute():
+            path = PROJECT_ROOT / path
 
-        self.system_prompt = Path(system_prompt_path).read_text(
-            encoding="utf-8"
-        )
+        self.system_prompt = path.read_text(encoding="utf-8")
 
-    def build(self, conversation_id, user_message):
+    def build(self, req):
+        messages = [
+            {
+                "role": "system",
+                "content": self.system_prompt
+            }
+        ]
 
-        history = self.memory.get_messages(conversation_id)
+        # Add previous conversation messages
+        for message in req.conversation_history:
+            messages.append({
+                "role": message.role,
+                "content": message.content
+            })
 
-        history.append({
+        # Add the current user message
+        messages.append({
             "role": "user",
-            "content": user_message
+            "content": req.user_message
         })
 
-        conversation = []
-
-        for message in history:
-
-            if message["role"] == "user":
-                role = "المستخدم"
-            else:
-                role = "المساعد"
-
-            conversation.append(
-                f"{role}: {message['content']}"
-            )
-
-        prompt = "\n".join(conversation)
-
-        return self.system_prompt, prompt
+        return messages
