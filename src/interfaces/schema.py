@@ -15,6 +15,7 @@ class ASRRequest(BaseModel):
 class ASRResponse(BaseModel):
     text: str
     language: str | None = None
+    is_final: bool = True  
 
 # Brain
 class BrainRequest(BaseModel):

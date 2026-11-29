@@ -2,10 +2,18 @@ from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class ASRConfig(BaseModel):
-    model: str = "large-v3"
+    engine: str = "whisper"        # "whisper" or "hubert"
+    hubert_model: str = ""
+    model: str = "small"
     language: str = "ar"
-    silence_ms: int = 600
+    beam_size: int = 1
+    silence_ms: int = 600           # end of speech
+    segment_pause_ms: int = 250     # must stay below silence_ms
+    min_segment_ms: int = 1000
+    min_speech_frames: int = 3      # about 96 ms of speech before an utterance starts
+    pre_roll_ms: int = 320          # audio kept from before speech was detected
     max_utterance_s: int = 15
+    vad_threshold: float = 0.5
 
 class BrainConfig(BaseModel):
     max_history: int = 10

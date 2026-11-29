@@ -1,139 +1,132 @@
+import argparse
 import sys
+import tempfile
 import time
+import wave
 from pathlib import Path
 
-import av
 import numpy as np
-import torch
-from transformers import AutoModelForCTC, AutoProcessor
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from src.asr.hubert import HubertASR
+from src.asr.sources import SAMPLE_RATE, AudioSource, FileSource, MicSource
+from src.config import ASRConfig
+from utils import REPORT_PATH, append_report, load_audio_16k_mono, resolve_sample_path
 
 MODEL_ID = "omarxadel/hubert-large-arabic-egyptian"
-SAMPLES_DIR = Path(__file__).resolve().parent / "samples"
-REPORT_PATH = Path(__file__).resolve().parents[1] / "report.md"
-AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm"}
-TARGET_SAMPLE_RATE = 16000
 
 
-def resolve_sample_path(arg: str | None) -> Path:
-    if arg:
-        candidate = Path(arg)
-        if candidate.is_file():
-            return candidate
-        in_samples = SAMPLES_DIR / arg
-        if in_samples.is_file():
-            return in_samples
-        raise FileNotFoundError(
-            f"Sample file not found: '{arg}' (also checked '{in_samples}')"
-        )
+def ensure_16k_mono_wav(audio_path: Path) -> tuple[Path, bool]:
+    """Return a 16 kHz mono PCM16 WAV path, converting via PyAV if needed."""
+    if audio_path.suffix.lower() == ".wav":
+        with wave.open(str(audio_path), "rb") as wf:
+            if (
+                wf.getframerate() == SAMPLE_RATE
+                and wf.getnchannels() == 1
+                and wf.getsampwidth() == 2
+            ):
+                return audio_path, False
 
-    if not SAMPLES_DIR.is_dir():
-        raise FileNotFoundError(
-            f"Samples directory '{SAMPLES_DIR}' does not exist. "
-            "Create it and add an audio file, or pass a file path as an argument."
-        )
-
-    for path in sorted(SAMPLES_DIR.iterdir()):
-        if path.is_file() and path.suffix.lower() in AUDIO_EXTENSIONS:
-            return path
-
-    raise FileNotFoundError(
-        f"No audio files ({', '.join(sorted(AUDIO_EXTENSIONS))}) found in '{SAMPLES_DIR}'."
-    )
-
-
-def load_audio_16k_mono(audio_path: Path) -> np.ndarray:
-    """Decode any audio file (including .m4a) to a 16 kHz mono float32 array."""
-    resampler = av.AudioResampler(
-        format="flt",
-        layout="mono",
-        rate=TARGET_SAMPLE_RATE,
-    )
-    chunks: list[np.ndarray] = []
-
-    with av.open(str(audio_path)) as container:
-        audio_stream = next(
-            (s for s in container.streams if s.type == "audio"),
-            None,
-        )
-        if audio_stream is None:
-            raise ValueError(f"No audio stream found in '{audio_path}'")
-
-        for frame in container.decode(audio_stream):
-            for resampled in resampler.resample(frame):
-                chunks.append(resampled.to_ndarray().reshape(-1))
-
-        for resampled in resampler.resample(None):
-            chunks.append(resampled.to_ndarray().reshape(-1))
-
-    if not chunks:
-        raise ValueError(f"Decoded audio is empty for '{audio_path}'")
-
-    return np.concatenate(chunks).astype(np.float32)
-
-
-def append_report(
-    file_name: str, model: str, elapsed: float, language: str | None, output: str
-) -> None:
-    needs_header = not REPORT_PATH.exists() or REPORT_PATH.stat().st_size == 0
-    clean_output = output.replace("|", "\\|").replace("\r\n", " ").replace("\n", " ")
-    lang = language or "-"
-    row = f"| {file_name} | {model} | {elapsed:.2f}s | {lang} | {clean_output} |\n"
-
-    with REPORT_PATH.open("a", encoding="utf-8") as f:
-        if needs_header:
-            f.write("# ASR Test Report\n\n")
-            f.write("| File | Model | Time | Language | Output |\n")
-            f.write("| --- | --- | --- | --- | --- |\n")
-        f.write(row)
-
-
-def transcribe(audio_path: Path, processor, model, device: str) -> str:
     audio = load_audio_16k_mono(audio_path)
+    pcm16 = np.clip(audio * 32768.0, -32768, 32767).astype(np.int16)
 
-    inputs = processor(
-        audio,
-        sampling_rate=TARGET_SAMPLE_RATE,
-        return_tensors="pt",
-        padding=True,
+    tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+    tmp_path = Path(tmp.name)
+    tmp.close()
+
+    with wave.open(str(tmp_path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(SAMPLE_RATE)
+        wf.writeframes(pcm16.tobytes())
+
+    return tmp_path, True
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Test HubertASR with FileSource or MicSource.")
+    parser.add_argument(
+        "--source",
+        choices=["file", "mic"],
+        default="file",
+        help="Audio source to use (default: file)",
     )
-    inputs = {key: value.to(device) for key, value in inputs.items()}
-
-    with torch.inference_mode():
-        logits = model(**inputs).logits
-
-    predicted_ids = torch.argmax(logits, dim=-1)
-    return processor.batch_decode(predicted_ids)[0].strip()
+    parser.add_argument(
+        "sample",
+        nargs="?",
+        default=None,
+        help="Sample filename in samples/ or path to audio file (for --source file)",
+    )
+    parser.add_argument(
+        "--model",
+        default=MODEL_ID,
+        help=f"HuBERT CTC checkpoint (default: {MODEL_ID})",
+    )
+    parser.add_argument(
+        "--language",
+        default="ar",
+        help="Language code (default: ar)",
+    )
+    parser.add_argument(
+        "--stream",
+        action="store_true",
+        help="Use listen_stream() and print partial results",
+    )
+    return parser.parse_args()
 
 
 def main() -> None:
-    sample_arg = sys.argv[1] if len(sys.argv) > 1 else None
-    sample_path = resolve_sample_path(sample_arg)
+    args = parse_args()
 
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"Sample: {sample_path}", flush=True)
-    print(f"Loading {MODEL_ID} on {device}...", flush=True)
+    source: AudioSource | None = None
+    temp_wav: Path | None = None
+    sample_label = "mic"
+
+    if args.source == "file":
+        sample_path = resolve_sample_path(args.sample)
+        sample_label = sample_path.name
+        wav_path, is_temp = ensure_16k_mono_wav(sample_path)
+        if is_temp:
+            temp_wav = wav_path
+        print(f"Source: file ({sample_path})", flush=True)
+        source = FileSource(str(wav_path))
+    else:
+        print("Source: mic (speak into your microphone...)", flush=True)
+        source = MicSource()
+
+    cfg = ASRConfig(hubert_model=args.model, language=args.language)
+    print(f"Loading HubertASR ({args.model})...", flush=True)
 
     start: float | None = None
     try:
-        processor = AutoProcessor.from_pretrained(MODEL_ID)
-        model = AutoModelForCTC.from_pretrained(MODEL_ID)
-        model.to(device)
-        model.eval()
+        asr = HubertASR(source=source, cfg=cfg)
 
-        print("Transcribing...", flush=True)
+        print("Listening...", flush=True)
         start = time.perf_counter()
-        text = transcribe(sample_path, processor, model, device)
+        if args.stream:
+            response = None
+            for chunk in asr.listen_stream():
+                response = chunk
+                print(f"  [partial] {chunk.text}", flush=True)
+            if response is None:
+                raise RuntimeError("listen_stream() yielded no responses")
+        else:
+            response = asr.listen()
         elapsed = time.perf_counter() - start
 
         print(f"Completed in {elapsed:.2f} seconds")
-        print("Transcription:", text)
+        print("Detected language:", response.language)
+        print("Text:", response.text)
 
         append_report(
-            file_name=sample_path.name,
-            model=MODEL_ID,
+            file_name=sample_label,
+            model=args.model,
             elapsed=elapsed,
-            language="ar",
-            output=text,
+            language=response.language,
+            output=response.text,
         )
         print(f"Appended result to {REPORT_PATH}")
 
@@ -141,6 +134,11 @@ def main() -> None:
         elapsed = time.perf_counter() - start if start is not None else 0.0
         print(f"Error after {elapsed:.2f} seconds")
         print(f"{type(e).__name__}: {e}")
+    finally:
+        if source is not None:
+            source.close()
+        if temp_wav is not None and temp_wav.exists():
+            temp_wav.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
