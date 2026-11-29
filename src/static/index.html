@@ -3,44 +3,206 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Voice Agent Test</title>
+<title>Arabic voice agent: speak, then get the details by email or Telegram</title>
+<meta name="description" content="Talk to an Arabic voice agent, hear the answer, and have the details sent to your email or Telegram.">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Arabic voice agent">
+<meta property="og:description" content="Speak, hear the answer, and get the details by email or Telegram.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Crect x='12' y='6' width='8' height='14' rx='4' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
 <style>
-:root{--bg:#fff;--fg:#1a1a1a;--mut:#6b7280;--card:#f3f4f6;--acc:#2563eb;--ok:#16a34a;--warn:#d97706;--err:#dc2626;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#111214;--fg:#ececec;--mut:#9ca3af;--card:#1e2024}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:720px;margin:0 auto;padding:20px 16px;display:flex;flex-direction:column;gap:12px;height:100vh}
-h1{font-size:18px;margin:0}
-.bar{display:flex;gap:8px;flex-wrap:wrap}
-input{flex:1;min-width:140px;padding:8px 10px;border:1px solid var(--mut);border-radius:8px;background:var(--bg);color:var(--fg)}
-#voice{flex:0 0 190px}
-button{padding:8px 18px;border:0;border-radius:8px;background:var(--acc);color:#fff;font-weight:600;cursor:pointer}
-button:disabled{opacity:.5}
-.status{display:flex;gap:10px;align-items:center;color:var(--mut);font-size:13px;flex-wrap:wrap}
-#dot{width:10px;height:10px;border-radius:50%;background:var(--mut)}
-#dot.on{background:var(--ok)}#dot.think{background:var(--warn)}#dot.speak{background:var(--acc)}
-#live{min-height:24px;padding:6px 10px;border-radius:8px;border:1px dashed var(--mut);color:var(--mut)}
-#log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
-.msg{max-width:85%;padding:8px 12px;border-radius:12px;background:var(--card);white-space:pre-wrap}
-.msg.user{align-self:flex-end;background:var(--acc);color:#fff}
-.msg.error{align-self:center;background:none;color:var(--err);font-size:13px}
+:root{--bg:#fff;--surface:#f4f4f5;--field:#fff;--fg:#0a0a0a;--mut:#666;--line:#e4e4e7;--acc:#0a0a0a;--on:#fff;--err:#b91c1c;--ok:#15803d;--g1:#000;--g2:#666;--ease:cubic-bezier(0.22,1,0.36,1);color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--surface:#181818;--field:#1F1F1F;--fg:#fff;--mut:#9B9B9B;--line:#313131;--acc:#fff;--on:#000;--err:#f87171;--ok:#4ade80;--g1:#fff;--g2:#9B9B9B}}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--fg);font-family:Manrope,system-ui,"Segoe UI",sans-serif;font-weight:400;font-size:16px;line-height:24px}
+.heading-1{font-size:60px;line-height:60px;font-weight:600;text-wrap:balance}
+.heading-2{font-size:48px;line-height:48px;font-weight:600;text-wrap:balance}
+.heading-3{font-size:36px;line-height:40px;font-weight:600;text-wrap:balance}
+.heading-5{font-size:24px;line-height:32px;font-weight:600;text-wrap:balance}
+.title-3{font-size:16px;line-height:24px;font-weight:500}
+.body-3{font-size:16px;line-height:24px;font-weight:400;text-wrap:pretty}
+.body-6{font-size:14px;line-height:20px;font-weight:400;text-wrap:pretty}
+.body-5{font-size:14px;line-height:20px;font-weight:500}
+.button-md{font-size:16px;line-height:24px;font-weight:600}
+.button-sm{font-size:14px;line-height:20px;font-weight:600}
+.caption-2{font-size:14px;line-height:20px;font-weight:400;color:var(--mut)}
+@media (max-width:640px){.heading-1{font-size:36px;line-height:40px}.heading-2{font-size:30px;line-height:36px}}
+.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+section{padding:80px 0}
+.skip{position:absolute;left:16px;top:-64px;padding:8px 12px;background:var(--acc);color:var(--on);border-radius:8px}
+.skip:focus{top:16px}
+a,button,input,select,summary{outline:none}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+nav{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:10;display:flex;gap:24px;align-items:center;padding:8px 16px;border:1px solid var(--line);border-radius:9999px;background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(12px);white-space:nowrap}
+nav a{color:var(--fg);text-decoration:none;transition:color 300ms var(--ease)}
+nav a:hover{color:var(--mut)}
+nav a[aria-current]{color:var(--mut)}
+.hero{padding-top:160px}
+.hero h1,.hero .sub{max-width:680px}
+.hero h1{background:linear-gradient(to right,var(--g1),var(--g2));-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:4px}
+.hero .sub{margin-top:24px;color:var(--mut)}
+.card{margin-top:48px;max-width:560px;padding:32px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+label{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.field{margin-bottom:16px}
+input,select{width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--fg);font:inherit;transition:border-color 300ms var(--ease)}
+input:hover,select:hover{border-color:var(--mut)}
+input[aria-invalid=true]{border-color:var(--err)}
+.hint,.errmsg{margin-top:4px}
+.errmsg{color:var(--err);min-height:20px}
+.btn{display:inline-flex;gap:8px;align-items:center;justify-content:center;padding:8px 12px;border:1px solid var(--acc);border-radius:8px;background:var(--acc);color:var(--on);cursor:pointer;font-family:inherit;transition:opacity 300ms var(--ease),transform 500ms var(--ease)}
+.btn:hover{opacity:.85}.btn:active{transform:scale(.98)}
+.btn.ghost{background:transparent;color:var(--fg);border-color:var(--line)}
+.btn.full{width:100%}
+.risk{margin-top:12px}
+.proof{margin-top:24px}
+.note{border:1px dashed var(--mut);border-radius:8px;padding:8px 12px;color:var(--mut);display:inline-block}
+[hidden]{display:none!important}
+.status{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+#dot{width:8px;height:8px;border-radius:9999px;background:var(--mut)}
+#dot.on{background:var(--ok)}
+#live{min-height:20px;margin-bottom:8px;color:var(--mut)}
+#log{max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.msg{max-width:85%;padding:8px 12px;border-radius:8px;background:var(--field);border:1px solid var(--line);white-space:pre-wrap}
+.msg.u{align-self:flex-end;background:var(--acc);color:var(--on);border-color:var(--acc)}
+.msg.e{align-self:center;background:none;border:0;color:var(--err)}
+.empty{padding:16px;border:1px dashed var(--line);border-radius:8px;color:var(--mut)}
+.sk{height:16px;border-radius:8px;background:var(--line);margin-bottom:8px;animation:pulse 1.4s var(--ease) infinite}
+@keyframes pulse{50%{opacity:.4}}
+.tag{max-width:880px}
+.w{opacity:.3;transition:opacity 500ms var(--ease)}.w.on{opacity:1}
+.steps,.benefits{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:48px}
+@media (max-width:760px){.steps,.benefits{grid-template-columns:1fr}}
+.item{padding:24px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.item .ph{font-size:24px;margin-bottom:12px;display:block}
+.item p{margin-top:8px;color:var(--mut)}
+details{border-bottom:1px solid var(--line);padding:16px 0;max-width:720px}
+summary{display:flex;justify-content:space-between;gap:16px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary .ph{transition:transform 500ms var(--ease)}
+details[open] summary .ph{transform:rotate(45deg)}
+details p{margin-top:8px;color:var(--mut)}
+footer{padding:48px 0;border-top:1px solid var(--line)}
+footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
+.dis{color:var(--mut);opacity:.6;cursor:not-allowed}
+.rv{opacity:0;transform:translateY(32px);transition:opacity 700ms var(--ease),transform 700ms var(--ease)}
+.rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.rv{transform:none;transition:opacity 300ms}.w{opacity:1;transition:none}.sk{animation:none}html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
-<main>
-  <h1>Arabic Voice Agent: test client</h1>
-  <div class="bar">
-    <input id="url" aria-label="WebSocket URL">
-    <input id="voice" list="voices" value="female" aria-label="Voice id">
-    <datalist id="voices"><option value="female"><option value="male"><option value="ar-EG-SalmaNeural"><option value="ar-EG-ShakirNeural"></datalist>
-    <button id="btn">Connect</button>
+<a class="skip button-sm" href="#main">Skip to content</a>
+<nav class="body-5" aria-label="Main">
+  <strong class="title-3">Voice agent</strong>
+  <a href="#how">How it works</a>
+  <a href="#faq">FAQ</a>
+</nav>
+
+<main id="main">
+<section class="hero">
+  <div class="wrap">
+    <h1 class="heading-1">Answer your customers<br>by voice, in Arabic</h1>
+    <p class="sub body-3">Speak to the agent, hear the reply, and have the details sent to your email or Telegram. Enter your contacts below to try it.</p>
+
+    <div class="card" id="start">
+      <form id="form" novalidate>
+        <div class="field">
+          <label class="body-5" for="email"><i class="ph ph-envelope-simple" aria-hidden="true"></i>Email</label>
+          <input id="email" type="email" autocomplete="email" placeholder="name@example.com" aria-describedby="e-email">
+          <p class="errmsg body-6" id="e-email" role="alert"></p>
+        </div>
+        <div class="field">
+          <label class="body-5" for="tg"><i class="ph ph-telegram-logo" aria-hidden="true"></i>Telegram username or chat ID</label>
+          <input id="tg" type="text" autocomplete="off" placeholder="@username" aria-describedby="h-tg e-tg">
+          <p class="hint caption-2" id="h-tg">Open the bot and press Start first, or messages cannot be delivered.</p>
+          <p class="errmsg body-6" id="e-tg" role="alert"></p>
+        </div>
+        <div class="field">
+          <label class="body-5" for="voice">Voice</label>
+          <select id="voice"><option value="ar-EG-SalmaNeural">Female</option><option value="ar-EG-ShakirNeural">Male</option></select>
+        </div>
+        <button class="btn button-md full" type="submit"><i class="ph ph-microphone" aria-hidden="true"></i>Start a voice session</button>
+        <p class="risk caption-2">Both fields are optional. No account. Nothing to install.</p>
+      </form>
+
+      <div id="session" hidden>
+        <div class="status body-5"><span id="dot"></span><span id="state">Connecting</span></div>
+        <div id="skel"><div class="sk" style="width:80%"></div><div class="sk" style="width:60%"></div><div class="sk" style="width:70%"></div></div>
+        <div id="live" class="body-6" dir="auto" aria-live="polite"></div>
+        <div id="log">
+          <div class="empty body-6" id="empty">Say something in Arabic. Your words and the replies appear here.</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button class="btn ghost button-md" id="new" type="button" style="flex:1"><i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i>New session</button>
+          <button class="btn ghost button-md" id="end" type="button" style="flex:1">End session</button>
+        </div>
+      </div>
+    </div>
+    <p class="proof"><span class="note caption-2">{{proof point, for example a customer name or a measured result}}</span></p>
   </div>
-  <div class="status"><span id="dot"></span><span id="state">Disconnected</span><span id="stats"></span><span id="lat"></span></div>
-  <div id="live" dir="auto"></div>
-  <div id="log"></div>
+</section>
+
+<section>
+  <div class="wrap">
+    <p class="tag heading-2" id="tag">Your customers speak. The agent answers, and the right details arrive in their inbox or chat.</p>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <h2 class="heading-3 rv">How it works</h2>
+    <div class="steps">
+      <div class="item rv"><i class="ph ph-address-book" aria-hidden="true"></i><h3 class="title-3">1. Enter your contacts</h3><p class="body-6">Add an email, a Telegram handle, or both. Leave a field empty to skip that channel.</p></div>
+      <div class="item rv"><i class="ph ph-microphone" aria-hidden="true"></i><h3 class="title-3">2. Speak in Arabic</h3><p class="body-6">Press start and talk. The agent waits until you stop, then answers out loud.</p></div>
+      <div class="item rv"><i class="ph ph-paper-plane-tilt" aria-hidden="true"></i><h3 class="title-3">3. Ask for the details</h3><p class="body-6">Say "send me this" and the agent delivers the summary to the contacts you entered.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2 class="heading-3 rv">What you get</h2>
+    <div class="benefits">
+      <div class="item rv"><i class="ph ph-hand-waving" aria-hidden="true"></i><h3 class="title-3">Hands free answers</h3><p class="body-6">Customers talk and listen. Nobody types a question or reads a long reply.</p></div>
+      <div class="item rv"><i class="ph ph-chat-circle-text" aria-hidden="true"></i><h3 class="title-3">Details that reach the person</h3><p class="body-6">Addresses and links go to email or Telegram, so nobody has to write them down from speech.</p></div>
+      <div class="item rv"><i class="ph ph-clock-counter-clockwise" aria-hidden="true"></i><h3 class="title-3">A conversation with memory</h3><p class="body-6">The agent keeps earlier turns in the session, so follow up questions make sense.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2 class="heading-3 rv">Questions</h2>
+    <div class="rv" style="margin-top:32px">
+      <details><summary class="title-3">Which languages does it understand?<i class="ph ph-plus" aria-hidden="true"></i></summary><p class="body-6">Arabic, with Egyptian Arabic as the main target. Accuracy depends on the speech model running on the server.</p></details>
+      <details><summary class="title-3">What happens to my email and Telegram details?<i class="ph ph-plus" aria-hidden="true"></i></summary><p class="body-6">They are sent to the server for this session and used only when you ask the agent to send something. They are dropped when the session ends.</p></details>
+      <details><summary class="title-3">Why does Telegram need the Start button?<i class="ph ph-plus" aria-hidden="true"></i></summary><p class="body-6">A bot can only message people who started a chat with it. Open the bot, press Start, then enter your username or chat ID.</p></details>
+      <details><summary class="title-3">Do I have to fill in both fields?<i class="ph ph-plus" aria-hidden="true"></i></summary><p class="body-6">No. If a field is empty, the agent will not use that channel.</p></details>
+      <details><summary class="title-3">How fast does it answer?<i class="ph ph-plus" aria-hidden="true"></i></summary><p class="body-6">The target is under 3 seconds after you stop speaking for simple questions. Requests that send a message take longer.</p></details>
+      <details><summary class="title-3">Why does the microphone not start?<i class="ph ph-plus" aria-hidden="true"></i></summary><p class="body-6">Browsers allow the microphone only on localhost or an https address. Allow access when the browser asks.</p></details>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap rv">
+    <h2 class="heading-3">Try it with your own voice</h2>
+    <p class="body-3" style="margin:16px 0 24px;color:var(--mut)">Enter your contacts and start talking.</p>
+    <a class="btn button-md" href="#start" style="text-decoration:none"><i class="ph ph-microphone" aria-hidden="true"></i>Start a voice session</a>
+  </div>
+</section>
 </main>
+
+<footer>
+  <div class="wrap">
+    <p class="caption-2">Arabic voice agent, project demo</p>
+    <p class="caption-2"><span class="dis" aria-disabled="true">Privacy policy</span> &nbsp; <span class="dis" aria-disabled="true">Terms</span></p>
+  </div>
+</footer>
+
 <script>
-// Worklet code runs in the audio thread: float samples at the device rate -> PCM16, 16 kHz, 512-sample frames
 const WORKLET = `
 class P extends AudioWorkletProcessor{
   constructor(){super();this.r=sampleRate/16000;this.acc=0;this.n=0;this.pos=0;this.buf=new Int16Array(512);this.i=0}
@@ -62,92 +224,103 @@ class P extends AudioWorkletProcessor{
 registerProcessor("pcm16",P);`;
 
 const $ = id => document.getElementById(id);
-const url = $("url"), voice = $("voice"), btn = $("btn"), live = $("live"), log = $("log");
-url.value = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:8000") + "/ws";
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let ws, ctx, node, stream, gate = false, queue = [], playing = false, turnEnded = false;
 
-let ws, ctx, node, stream;
-let gate = false;          // true: do not send mic audio (agent is thinking or speaking)
-let sent = 0;              // 1 frame = 1 KB
-let queue = [], playing = false, turnEnded = false;
-let tFinal = 0, waitingAudio = false;
+// ---- scroll reveals and tagline words (IntersectionObserver, once)
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), {threshold: .15});
+document.querySelectorAll(".rv").forEach(el => io.observe(el));
+const tag = $("tag");
+tag.innerHTML = tag.textContent.split(" ").map(w => `<span class="w">${w}</span>`).join(" ");
+const wio = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("on"); wio.unobserve(e.target); } }), {rootMargin: "0px 0px -35% 0px"});
+tag.querySelectorAll(".w").forEach((w, i) => { if (reduce) w.classList.add("on"); else wio.observe(w); });
 
-function setState(text, cls = "") { $("state").textContent = text; $("dot").className = cls; }
+// ---- form validation
+const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const tgRe = /^(@?[A-Za-z][A-Za-z0-9_]{4,31}|-?\d{5,15})$/;
+function check(inp, err, re, msg) {
+  const v = inp.value.trim(), bad = v && !re.test(v);
+  inp.setAttribute("aria-invalid", bad ? "true" : "false");
+  $(err).textContent = bad ? msg : "";
+  return !bad;
+}
+$("form").addEventListener("submit", e => {
+  e.preventDefault();
+  const a = check($("email"), "e-email", emailRe, "Enter an email like name@example.com, or leave it empty.");
+  const b = check($("tg"), "e-tg", tgRe, "Enter a username with 5 to 32 letters, digits or underscores, or a numeric chat ID.");
+  if (a && b) start();
+});
+
+// ---- session
+function setState(t, on) { $("state").textContent = t; $("dot").className = on ? "on" : ""; }
 function addLine(cls, text) {
+  $("empty").hidden = true;
   const d = document.createElement("div");
   d.className = "msg " + cls; d.dir = "auto"; d.textContent = text;
-  log.appendChild(d); log.scrollTop = log.scrollHeight;
+  $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight;
 }
-function sendVoice() { if (ws && ws.readyState === 1 && voice.value.trim()) ws.send(JSON.stringify({type: "config", voice: voice.value.trim()})); }
+function show(inSession) { $("form").hidden = inSession; $("session").hidden = !inSession; }
 
 async function start() {
-  btn.disabled = true; setState("Connecting");
+  show(true); $("skel").hidden = false; setState("Connecting");
   try {
     stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, channelCount: 1}});
     ctx = new AudioContext(); await ctx.resume();
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], {type: "application/javascript"})));
     node = new AudioWorkletNode(ctx, "pcm16");
     ctx.createMediaStreamSource(stream).connect(node);
-    node.connect(ctx.destination);   // the node must be connected to run; it outputs silence
-    node.port.onmessage = e => { if (!gate && ws && ws.readyState === 1) { ws.send(e.data); sent++; } };
-  } catch (err) { addLine("error", "Mic error: " + err.message); return stop(); }
+    node.connect(ctx.destination);
+    node.port.onmessage = e => { if (!gate && ws && ws.readyState === 1) ws.send(e.data); };
+  } catch (err) { addLine("e", "The microphone did not start. Allow access and use localhost or https."); return stop(true); }
 
-  ws = new WebSocket(url.value);
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + ("localhost:8000") + "/ws");
   ws.binaryType = "arraybuffer";
-  ws.onopen = () => { btn.textContent = "Disconnect"; btn.disabled = false; setState("Connected", "on"); sendVoice(); };
+  ws.onopen = () => {
+    $("skel").hidden = true; setState("Listening", true);
+    ws.send(JSON.stringify({type: "config", voice: $("voice").value, email: $("email").value.trim(), telegram: $("tg").value.trim()}));
+  };
   ws.onmessage = onMsg;
-  ws.onerror = () => addLine("error", "WebSocket error");
-  ws.onclose = ev => { addLine("error", "Closed (" + ev.code + (ev.reason ? ": " + ev.reason : "") + ")"); stop(); };
+  ws.onerror = () => addLine("e", "Could not reach the server. Check that it is running.");
+  ws.onclose = ev => { addLine("e", ev.code === 1013 ? "The server is busy with another session. Try again soon." : "The session ended."); stop(true); };
 }
 
-function stop() {
+function stop(keepLog) {
   gate = false; queue = []; playing = false; turnEnded = false;
   if (ws) { ws.onclose = null; ws.close(); ws = null; }
   if (stream) stream.getTracks().forEach(t => t.stop());
   if (ctx) ctx.close();
   stream = ctx = node = null;
-  btn.textContent = "Connect"; btn.disabled = false; setState("Disconnected"); live.textContent = "";
+  $("skel").hidden = true; $("live").textContent = ""; setState("Ended");
+  $("end").textContent = "Back to the form";
+  if (!keepLog) show(false);
 }
+$("end").onclick = () => { if ($("end").textContent === "Back to the form") { show(false); $("end").textContent = "End session"; $("log").querySelectorAll(".msg").forEach(m => m.remove()); $("empty").hidden = false; } else stop(); };
+$("new").onclick = () => { if (ws && ws.readyState === 1) { ws.send(JSON.stringify({type: "new_session"})); ws.send(JSON.stringify({type: "config", voice: $("voice").value, email: $("email").value.trim(), telegram: $("tg").value.trim()})); $("log").querySelectorAll(".msg").forEach(m => m.remove()); $("empty").hidden = false; $("live").textContent = ""; addLine("e", "بداية محادثة جديدة"); } };
+$("voice").addEventListener("change", () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({type: "config", voice: $("voice").value, email: $("email").value.trim(), telegram: $("tg").value.trim()})); });
 
 function onMsg(e) {
-  if (typeof e.data !== "string") {                       // one WAV per sentence
-    if (waitingAudio) { $("lat").textContent = "text to first audio: " + ((performance.now() - tFinal) / 1000).toFixed(2) + " s"; waitingAudio = false; }
-    queue.push(e.data); pump(); return;
-  }
+  if (typeof e.data !== "string") { queue.push(e.data); pump(); return; }
   const m = JSON.parse(e.data);
-  if (m.type === "status") {
-    if (m.state === "listening") setState("Listening", "on");
-    else { gate = true; setState("Thinking", "think"); }
-  } else if (m.type === "transcript") {
-    if (!m.final) live.textContent = m.text;
-    else { live.textContent = ""; if (m.text) { addLine("user", m.text); tFinal = performance.now(); waitingAudio = true; } }
-  } else if (m.type === "reply") addLine("agent", m.text);
-  else if (m.type === "error") addLine("error", m.message);
-  else if (m.type === "turn_end") { turnEnded = true; maybeDone(); }
+  if (m.type === "status") { if (m.state === "listening") setState("Listening", true); else { gate = true; setState("Thinking", true); } }
+  else if (m.type === "transcript") { if (!m.final) $("live").textContent = m.text; else { $("live").textContent = ""; if (m.text) addLine("u", m.text); } }
+  else if (m.type === "reply") addLine("a", m.text);
+  else if (m.type === "error") addLine("e", "That turn failed. Try saying it again.");
+  else if (m.type === "turn_end") { turnEnded = true; done(); }
 }
-
 async function pump() {
   if (playing) return;
-  playing = true; gate = true; setState("Speaking", "speak");
+  playing = true; gate = true; setState("Speaking", true);
   while (queue.length) {
     try {
       const buf = await ctx.decodeAudioData(queue.shift());
       await new Promise(res => { const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.onended = res; s.start(); });
-    } catch (err) { addLine("error", "Playback error: " + err.message); }
+    } catch (err) { addLine("e", "A reply could not be played."); }
   }
-  playing = false; maybeDone();
+  playing = false; done();
 }
-
-// Tell the server only when turn_end arrived AND everything has been played
-function maybeDone() {
-  if (turnEnded && !playing && !queue.length && ws && ws.readyState === 1) {
-    turnEnded = false; gate = false;
-    ws.send(JSON.stringify({type: "playback_done"}));
-  }
+function done() {
+  if (turnEnded && !playing && !queue.length && ws && ws.readyState === 1) { turnEnded = false; gate = false; ws.send(JSON.stringify({type: "playback_done"})); }
 }
-
-btn.onclick = () => ws ? stop() : start();
-voice.onchange = sendVoice;
-setInterval(() => { $("stats").textContent = ws ? sent + " KB sent" : ""; }, 500);
 </script>
 </body>
 </html>

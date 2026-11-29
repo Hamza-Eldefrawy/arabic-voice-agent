@@ -35,11 +35,26 @@ class PromptBuilder:
 
         self.system_prompt = "\n\n".join(sections)
 
-    def build(self, req):
+    def build(self, req, user_email=None, user_telegram_chat_id=None):
+        # Build a dynamic system prompt that includes user contacts when available
+        parts = [self.system_prompt]
+        contact_lines = []
+        if user_email:
+            contact_lines.append(f"- البريد الإلكتروني للمستخدم: {user_email}")
+        if user_telegram_chat_id:
+            contact_lines.append(f"- معرف تليجرام للمستخدم: {user_telegram_chat_id}")
+        if contact_lines:
+            parts.append(
+                "=== بيانات التواصل الخاصة بالمستخدم (متوفرة مسبقاً، لا تسأل عنها) ===\n"
+                + "\n".join(contact_lines) + "\n"
+                "لو المستخدم طلب إرسال إيميل، استخدم بريده الإلكتروني المتوفر أعلاه مباشرة بدون ما تسأله تاني.\n"
+                "لو المستخدم طلب إرسال تليجرام، ابعت مباشرة بدون ما تسأله عن معرفه."
+            )
+
         messages = [
             {
                 "role": "system",
-                "content": self.system_prompt
+                "content": "\n\n".join(parts)
             }
         ]
 

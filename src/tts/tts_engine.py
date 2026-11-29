@@ -60,6 +60,23 @@ class EdgeTTSService(TTS):
         self._thread = threading.Thread(target=self._loop.run_forever, daemon=True)
         self._thread.start()
 
+    # ---- voice resolution ----
+
+    _REVERSE_MAP = {v.lower(): v for v in VOICE_MAP.values()}  # full name -> canonical
+
+    def _resolve_voice(self, voice_id: str | None) -> str:
+        """Accept 'male', 'female', or the full Edge-TTS voice name."""
+        if not voice_id:
+            return self.VOICE_MAP["female"]
+        key = voice_id.lower()
+        # short keyword like "male" / "female"
+        if key in self.VOICE_MAP:
+            return self.VOICE_MAP[key]
+        # full edge-tts name like "ar-EG-ShakirNeural"
+        if key in self._REVERSE_MAP:
+            return self._REVERSE_MAP[key]
+        return self.VOICE_MAP["female"]
+
     async def _generate_mp3_bytes(self, text: str, voice_name: str) -> bytes:
         for attempt in range(3):
             try:
@@ -82,8 +99,7 @@ class EdgeTTSService(TTS):
         if not clean_text:
             return TTSResponse(audio=b"", sample_rate=self.sample_rate)
 
-        voice_key = (request.voice_id or "female").lower()
-        voice_name = self.VOICE_MAP.get(voice_key, self.VOICE_MAP["female"])
+        voice_name = self._resolve_voice(request.voice_id)
 
         future = asyncio.run_coroutine_threadsafe(
             self._generate_mp3_bytes(clean_text, voice_name),
@@ -109,8 +125,7 @@ class EdgeTTSService(TTS):
         if not clean_text:
             return
 
-        voice_key = (request.voice_id or "female").lower()
-        voice_name = self.VOICE_MAP.get(voice_key, self.VOICE_MAP["female"])
+        voice_name = self._resolve_voice(request.voice_id)
 
         future = asyncio.run_coroutine_threadsafe(
             self._generate_mp3_bytes(clean_text, voice_name),

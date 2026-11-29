@@ -13,9 +13,10 @@ def send_telegram(message: str) -> str:
         "It has NOT been sent."
     )
 
-def send_telegram_now(message):
+def send_telegram_now(message, chat_id=None):
 
-    if not settings.telegram_bot_token or not settings.telegram_chat_id:
+    target = chat_id or settings.telegram_chat_id
+    if not settings.telegram_bot_token or not target:
         raise RuntimeError("Telegram configuration is missing.")
 
     url = (
@@ -26,7 +27,7 @@ def send_telegram_now(message):
     try:
         response = requests.post(
             url,
-            json={"chat_id": settings.telegram_chat_id, "text": message},
+            json={"chat_id": target, "text": message},
             timeout=15,
         )
 

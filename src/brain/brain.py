@@ -55,6 +55,22 @@ class Brain(BrainInterface):
         self.llm = llm
         self.prompt_builder = PromptBuilder(system_prompt_path)
         self.pending_action = None
+        self.user_email: str | None = None
+        self.user_telegram_chat_id: str | None = None
+
+    # ---- contacts & session management ----
+
+    def set_user_contacts(self, email: str | None = None, telegram_chat_id: str | None = None):
+        """Store the contacts the user entered in the UI."""
+        self.user_email = email or None
+        self.user_telegram_chat_id = telegram_chat_id or None
+
+    def reset_session(self):
+        """Clear all per-session state so the same Brain can serve a new conversation."""
+        self.pending_action = None
+        self.user_email = None
+        self.user_telegram_chat_id = None
+        self.llm.pending_action = None
 
     def _execute_pending_action(self, action):
 
@@ -62,15 +78,19 @@ class Brain(BrainInterface):
         args = action["arguments"]
 
         if tool_name == "send_email":
+            receiver = args.get("receiver_email") or self.user_email
+            if not receiver:
+                return "لم يتم تحديد بريد إلكتروني. اطلب من المستخدم تقديم بريده الإلكتروني."
             return send_email_now(
-                receiver_email=args["receiver_email"],
+                receiver_email=receiver,
                 subject=args["subject"],
                 message=args["message"]
             )
 
         if tool_name == "send_telegram":
             return send_telegram_now(
-                message=args["message"]
+                message=args["message"],
+                chat_id=self.user_telegram_chat_id,
             )
 
         raise ValueError("Unsupported pending action.")
@@ -118,7 +138,11 @@ class Brain(BrainInterface):
             return
 
         try:
-            messages = self.prompt_builder.build(req)
+            messages = self.prompt_builder.build(
+                req,
+                user_email=self.user_email,
+                user_telegram_chat_id=self.user_telegram_chat_id,
+            )
 
             for chunk in self.llm.stream_response(messages):
                 yield BrainChunk(text=chunk)

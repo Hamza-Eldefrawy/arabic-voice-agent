@@ -83,8 +83,16 @@ class Session:
 
     def on_control(self, msg: dict) -> None:
         kind = msg.get("type")
-        if kind == "config" and msg.get("voice"):
-            self.voice = msg["voice"]
+        if kind == "config":
+            if msg.get("voice"):
+                self.voice = msg["voice"]
+            self.brain.set_user_contacts(
+                email=msg.get("email"),
+                telegram_chat_id=msg.get("telegram"),
+            )
+        elif kind == "new_session":
+            self.brain.reset_session()
+            self.history.clear()
         elif kind == "playback_done":
             self.playback_done.set()
 
