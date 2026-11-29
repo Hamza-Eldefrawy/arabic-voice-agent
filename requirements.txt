@@ -1,7 +1,30 @@
-openai
-pydantic
-pydantic-settings
-sqlalchemy
-psycopg[binary]
-python-dotenv
-email-validator
+# Runtime dependencies for the Arabic Voice Agent.
+# Versions are the ones the test suite was run against (Python 3.12).
+
+# --- Brain (LLM + tools) ---
+openai==3.60.0
+langchain-core==1.8.5
+langchain-tavily==0.2.18
+requests==2.34.2
+
+# --- Config / shared schemas ---
+pydantic==2.14.4
+pydantic-settings==2.16.3
+python-dotenv==1.2.4
+email-validator==2.4.0
+
+# --- TTS ---
+edge-tts==7.4.1
+miniaudio==1.73
+numpy==2.5.5
+
+# --- Local audio playback (src/main.py imports it) ---
+sounddevice==0.5.6
+
+# --- Conversation database layer (src/brain/database, src/brain/memory) ---
+sqlalchemy==2.1.9
+psycopg[binary]==3.3.9
+
+# --- API server (FastAPI + WebSocket; server code is still to be written) ---
+fastapi==0.165.0
+uvicorn[standard]==0.55.0

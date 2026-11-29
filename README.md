@@ -1,174 +1,210 @@
 # Arabic AI Voice Agent
- 
-A voice-based Arabic customer service agent. The user speaks, the agent understands, thinks, and answers with voice.
- 
-```text
-mic → ASR → Brain (LLM) → sentence splitter → TTS → speaker
-```
- 
-**Goal of v1:** one working end-to-end pipeline. Enhancements come after it works.
-**Target:** under 3 seconds from end of user speech to start of the agent's voice (for turns without tools).
- 
-## v1 Scope
- 
-| In scope | Postponed |
+
+An Arabic customer-service voice agent built for the Cellula Technologies NLP internship.
+The user speaks, the agent understands (Modern Standard and Egyptian Arabic), thinks with an LLM,
+can search the web and send email or Telegram messages **after spoken confirmation**,
+and answers with a male or female voice.
+
+**Main requirement:** under 3 seconds from the end of the user's speech to the start of the agent's voice.
+See [docs/LATENCY_REPORT.md](docs/LATENCY_REPORT.md) for what has and has not been measured.
+
+## Project status
+
+| Component | State |
 |---|---|
-| Synchronous, one turn at a time | Interruption / barge-in |
-| ASR owns mic, VAD, end-of-speech | Separate turn detection |
-| Streaming text from Brain, sentence by sentence to TTS | WebRTC |
-| Short-term memory (history list in `main.py`) | Async, events, long-term memory, metrics framework |
-| Male and female voice | Knowledge base / reranking |
- 
-## Repository Structure
- 
+| Shared interfaces (`src/interfaces`) | Done |
+| ASR: `FasterWhisperASR.transcribe()` | Implemented, 3 models compared (`src/asr/report.md`) |
+| ASR: `listen()` (microphone + VAD) | **Not implemented** (raises `NotImplementedError`) |
+| Brain: streaming, tool loop, Arabic system prompt | Implemented, unit-tested with mocks |
+| Brain: confirmation before email / Telegram | Implemented (in memory), unit-tested with mocks, live test pending |
+| TTS: edge-tts, male + female Egyptian voices, text normalizer | Implemented |
+| Local voice loop (`src/main.py`) | Implemented, no start-up entry point yet |
+| FastAPI + WebSocket server, web UI | **Not started** |
+| End-to-end latency benchmark (CSV) | **Not done** |
+| Dockerfile | Written, see [Docker](#docker) |
+
+## Architecture
+
 ```text
-src/
-├── config.py           # global settings, one section per module
-├── interfaces/
-│   ├── types.py        # shared Pydantic schemas
-│   ├── asr.py          # ASR abstract class
-│   ├── brain.py        # Brain abstract class
-│   └── tts.py          # TTS abstract class
-├── asr/                # Dev 1
-├── brain/              # Dev 2
-├── tts/                # Dev 3
-├── prompts/
-│   └── system_ar.txt   # Arabic system prompt (not hardcoded)
-└── main.py             # loop, sentence splitter, play()
-.env                    # secrets (gitignored)
-.env.example            # committed, keys without values
+ Microphone / browser
+        │  WAV, mono, 16 kHz
+        ▼
+ ┌───────────────┐   text    ┌────────────────────────────┐  text chunks (streamed)
+ │ ASR (Module 1)│ ────────► │ Brain (Module 2)           │ ─────────────────────┐
+ │ VAD + Whisper │           │ LLM + tools + confirmation │                      │
+ └───────────────┘           └────────────────────────────┘                      ▼
+                                                                    ┌──────────────────────┐
+ Speaker / browser  ◄── WAV ◄──── TTS (Module 3) ◄── sentence ◄──── │   Sentence splitter  │
+                                  edge-tts, male/female             │  (in src/main.py)    │
+                                                                    └──────────────────────┘
 ```
- 
-## Shared Contracts
- 
-All modules code against `src/interfaces/`. **Do not redefine these elsewhere.** Changes need a quick review from all three developers.
- 
-```python
-ASR.listen()                         -> ASRResponse            # blocks until one utterance is done
-ASR.transcribe(ASRRequest)           -> ASRResponse            # bytes in, text out (tests / benchmarks)
-Brain.respond(BrainRequest)          -> Iterator[BrainChunk]   # streamed text pieces
-TTS.synthesize(TTSRequest)           -> TTSResponse            # one sentence in, complete audio out
+
+Every module codes against the abstract classes in `src/interfaces/` and never reads `.env` itself.
+
+| Contract | Input → Output |
+|---|---|
+| `ASR.listen()` | blocks until one utterance is done → `ASRResponse(text)` |
+| `ASR.transcribe(ASRRequest)` | WAV bytes → `ASRResponse` (used by tests and benchmarks) |
+| `Brain.respond(BrainRequest)` | user text + history → stream of `BrainChunk(text)` |
+| `TTS.synthesize(TTSRequest)` | one sentence + `voice_id` → `TTSResponse(audio, sample_rate)` |
+
+### One conversation turn
+
+1. `asr.listen()` returns the recognized text. Silence or noise returns an empty string, which is ignored.
+2. `brain.respond()` streams text. `split_into_sentences()` cuts it at `. ! ? ؟ ،` or a newline (minimum 8 characters).
+3. Each sentence goes to `tts.synthesize()` and is played immediately, so the first sentence is heard before the reply is finished.
+4. `main.py` appends the user text and the full reply to a short history list (last 10 messages).
+
+### Inside the Brain
+
+```text
+BrainRequest
+   │
+   ├─ pending email/Telegram action? ──yes──► user said yes → send it
+   │                                          user said no  → cancel it
+   │                                          anything else → ask again   (the LLM is not used)
+   no
+   ▼
+PromptBuilder: system prompt + history + user message
+   ▼
+LLM.stream_response  (OpenAI Chat Completions, streaming)
+   ├─ text delta ───────────────────────────► yielded as BrainChunk
+   └─ tool call → run tool → feed result back → continue (max 3 rounds; the last round has no tools)
 ```
- 
-Audio contract: WAV bytes (the header carries the sample rate). Input to ASR is mono 16 kHz. `TTSResponse.sample_rate` is always set.
- 
-## Rules for Everyone
- 
-1. Modules never read `.env` or `os.environ`. They receive their config section through the constructor.
-2. Config classes live in `config.py`. Add a field only when a module actually needs it.
-3. Every module ships a **mock** implementation (ASR returns a fixed string, Brain yields two canned sentences, TTS returns a short beep) so `main.py` runs end to end from day one.
-4. Do not touch another module's internals. Use the interfaces.
-5. Changing `interfaces/`, `config.py` shared fields, or `main.py` needs all three devs to agree.
-6. Log the latency of your module's main call (use `time.perf_counter()`).
----
- 
-## Task List
- 
-### Integration (all devs, first)
- 
-- [ ] create any needed function to the interface and ask for implementaiton
-### Module 1: ASR (Dev 1) `src/asr/`
- 
-Responsibility: turn the user's speech into Arabic text. Owns the microphone, VAD, and end-of-speech detection.
- 
-**Tasks**
-- [ ] `MockASR`: returns a fixed Arabic string
-- [ ] Capture microphone audio (16 kHz, mono)
-- [ ] Add VAD (e.g. Silero) to detect speech start and end
-- [ ] Wait for silence (`silence_ms`, config, start at about 600) then stop the utterance
-- [ ] Cap utterance length (`max_utterance_s`, about 15 s)
-- [ ] Implement `transcribe(ASRRequest)` with the chosen model
-- [ ] Implement `listen()`: record one utterance, call `transcribe`, return `ASRResponse`
-- [ ] Return empty text for silence or noise
-- [ ] Benchmark 2-3 models (Whisper variants, Qwen3-ASR) on real Egyptian Arabic clips, report WER and latency
-- [ ] Log ASR latency
-**Done when**
-- Speaking one Arabic sentence returns correct text, and silence returns `""`
-- `transcribe()` works on saved WAV files without a mic
-- A long utterance does not crash
-**Known limitations**
-- Whisper-style models transcribe after the utterance ends, so latency adds to the silence wait
-- Egyptian dialect accuracy varies a lot between models
-- Names, emails, and numbers are the most error-prone
-- Silence threshold trades speed against cutting the user off
-### Module 2: Brain (Dev 2) `src/brain/`
- 
-Responsibility: understand the request and generate the reply. One LLM with function calling. Tools stay inside this module for now.
- 
-**Tasks**
-- [ ] `MockBrain`: yields two canned Arabic sentences
-- [ ] Write the Arabic system prompt in `prompts/system_ar.txt`: short sentences, no markdown, no lists, no emoji, 1 to 3 sentences per reply
-- [ ] Build the prompt from system prompt + last `max_history` messages + user message
-- [ ] Stream from the LLM and yield `BrainChunk` text pieces incrementally
-- [ ] Add function calling and the internal tool loop (call tool, feed result back, continue streaming)
-- [ ] Yield a short filler sentence (e.g. "تمام، لحظة") before a tool runs
-- [ ] Tools, one at a time: Web Search, Telegram, Email (each with a timeout and structured result)
-- [ ] Require confirmation before sending Email or Telegram messages
-- [ ] Handle LLM and tool failures with a short spoken fallback, never a crash
-- [ ] Log time to first token
-**Done when**
-- Text arrives incrementally, not as one block
-- Replies are short, Arabic, and free of markdown
-- A tool request works end to end and a tool failure produces a sensible message
-**Known limitations**
-- Time to first token dominates latency, so use a fast model and short history
-- A tool call costs a second LLM round trip, so the 3-second target applies to non-tool turns
-- Sent emails and messages cannot be undone
-### Module 3: TTS (Dev 3) `src/tts/`
- 
-Responsibility: turn one sentence of text into natural Arabic audio.
- 
-**Tasks**
-- [ ] `MockTTS`: returns a short beep as WAV
-- [ ] Implement `synthesize(TTSRequest)` with the chosen engine (Azure, ElevenLabs, XTTS, or other)
-- [ ] Support one male and one female voice through `voice_id`
-- [ ] Return a consistent, always-set `sample_rate`
-- [ ] Add text normalization before synthesis (numbers, abbreviations, mixed Arabic/English)
-- [ ] Test with real Brain outputs, including Egyptian-dialect text
-- [ ] Compare 2-3 engines on quality and time to audio
-- [ ] Log time to audio
-**Done when**
-- A sentence becomes clear Arabic audio in both voices
-- First-sentence latency is acceptable, and no empty audio is returned
-**Known limitations**
-- Arabic TTS quality is best on well-formed MSA, and dialect text can sound unnatural
-- Very short chunks sound choppy, long ones add latency
-- v1 is synchronous, so audio plays sentence by sentence with small gaps
-### `main.py` (owner: Dev 3, reviewed by all)
- 
-- [ ] Sentence splitter: group Brain text pieces into sentences (split on `. ! ? ؟ ، \n`)
-- [ ] `play()` for WAV bytes (e.g. `sounddevice`)
-- [ ] Main loop: `listen` → `respond` → split → `synthesize` → `play` → update history
-- [ ] Keep only the last N messages in history
-- [ ] Load config and pass each module its own section
-- [ ] Measure and print end-to-end latency (end of speech to first audio)
----
- 
-## Main Loop
- 
-```python
-resp = asr.listen()
-if not resp.text:
-    continue
-req = BrainRequest(user_message=resp.text, conversation_history=history)
-for sentence in sentences(c.text for c in brain.respond(req)):
-    play(tts.synthesize(TTSRequest(text=sentence, voice_id=voice)))
-# then append the user message and the full reply to history
+
+| File | Job |
+|---|---|
+| `brain/brain.py` | Confirmation logic, calls the LLM, wraps text in `BrainChunk`, spoken fallback on errors |
+| `brain/llm.py` | OpenAI client, streaming, tool-call loop, filler sentence while a tool runs, first-token timing |
+| `brain/prompt_builder.py` | Builds the message list from the system prompt file and the request |
+| `brain/prompts/system_ar.txt` | Arabic system prompt: short spoken replies, no Markdown, honest about tools, escalate instead of guessing |
+| `brain/tools/` | `web_search` (Tavily), `send_email` (SMTP), `send_telegram` (Bot API) |
+| `brain/database/`, `brain/memory/` | PostgreSQL conversation storage. **Not used by the current Brain**, which gets history from `BrainRequest` |
+
+**Safeguard for sending messages.** The LLM can only call `send_email` and `send_telegram` to *prepare* a message.
+The prepared action is held by the Brain. It is sent only when the user's next message matches an approval phrase
+(for example `أيوه ابعتها`, `موافق`, `yes`). The model cannot skip this step, because the check is plain code.
+The email tool also rejects addresses that are not valid in form.
+
+### TTS
+
+`EdgeTTSService` uses edge-tts with `ar-EG-SalmaNeural` (`voice_id="female"`) and `ar-EG-ShakirNeural` (`"male"`).
+It needs no API key but needs internet. The MP3 reply is decoded to PCM with `miniaudio` and returned as WAV.
+`normalizer.py` removes Markdown characters and spells out symbols such as `%` and `@`.
+`MockTTS` returns a short beep for testing without network.
+
+## Repository structure
+
+```text
+.
+├── Dockerfile
+├── requirements.txt          # runtime dependencies (tested versions)
+├── requirements-asr.txt      # optional local Whisper (GPU)
+├── .env.example              # variable names only, no secrets
+├── docs/
+│   ├── LATENCY_REPORT.md
+│   └── PROJECT_PLAN.md       # original team plan and task list
+├── tests/                    # pytest unit tests (mocked) + optional DB integration tests
+├── scripts/                  # manual smoke tests that call real services
+└── src/
+    ├── config.py             # Pydantic settings, one section per module
+    ├── main.py               # sentence splitter, playback, voice loop, latency print
+    ├── interfaces/           # shared schemas and abstract classes
+    ├── asr/                  # speech recognition + model comparison report
+    ├── brain/                # LLM, tools, confirmation, prompt (see above)
+    └── tts/                  # edge-tts engine and text normalizer
 ```
- 
-## Milestones
- 
-1. **All mocks run end to end** (end of week 1)
-2. **Real ASR + mock Brain + mock TTS**, then Brain, then TTS, swapped one at a time
-3. **Full pipeline with real modules**, measure latency
-4. **Tools** (Web Search, then Telegram and Email with confirmation)
-5. **Enhancements** once the pipeline is stable: interruption, turn detection, async playback, WebRTC
-## Later (not in v1)
- 
-- Interruption and barge-in with echo handling
-- Streaming ASR and smarter turn detection
-- Background playback thread to remove gaps between sentences
-- WebRTC transport
-- Long-term memory and knowledge base
-- Events and a metrics collector
- 
+
+## Setup (local)
+
+Requires Python 3.12 (the test suite was run on 3.12).
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt pytest
+cp .env.example .env             # then fill in your keys
+pytest
+```
+
+`pytest` runs the unit tests with mocks, so it needs no API keys. The two database integration tests are skipped
+unless `TEST_DATABASE_URL` points to a dedicated PostgreSQL test database.
+
+Local speech recognition is optional and needs an NVIDIA GPU (`src/asr/whisper.py` uses `device="cuda"`):
+
+```bash
+pip install -r requirements-asr.txt
+```
+
+On Linux, `sounddevice` also needs the PortAudio library (`sudo apt install libportaudio2`).
+
+### Environment variables
+
+Copy `.env.example` to `.env`. **Never commit `.env`.** Write values without quotes.
+
+| Variable | Used for |
+|---|---|
+| `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_API_BASE` | Brain LLM (default model `gpt-5.4-mini`) |
+| `TAVILY_API_KEY` | Web search tool |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram tool (messages go to this one chat) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Email tool. For Gmail, `SMTP_PASSWORD` must be an App Password |
+| `DATABASE_URL` | Optional, conversation database layer only |
+| `DEEPGRAM_API_KEY`, `HF_TOKEN`, `ELEVENLABS_API_KEY`, `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION` | Listed by the ASR/TTS owners. Not read by `src/config.py` today |
+
+Brain tuning lives in `BrainConfig` (`src/config.py`): `max_history=10`, `timeout=15` s, `max_tool_rounds=3`, `max_tokens=300`.
+You can override them with `BRAIN__MAX_TOKENS=200` style variables.
+
+## Docker
+
+```bash
+docker build -t arabic-voice-agent .
+docker run --rm --env-file .env -p 8000:8000 arabic-voice-agent
+```
+
+- The image installs `requirements.txt`, copies only `src/`, and runs as a non-root user. Secrets are never baked in;
+  pass them at run time with `--env-file` or `-e`.
+- **The server does not exist yet.** The default command is `uvicorn src.server:app` (override with `APP_MODULE`),
+  and it will start once `src/server.py` is written. Until then, check the image with:
+  ```bash
+  docker run --rm --env-file .env arabic-voice-agent \
+    python -c "from src.brain.brain import Brain; print('ok')"
+  ```
+- A container has no microphone or speaker. The hosted version must receive audio from the browser over a WebSocket.
+  `libportaudio2` is installed only because `src/main.py` imports `sounddevice`.
+- Local Whisper is excluded by default (`--build-arg WITH_ASR=1` adds it). It also needs a CUDA base image and
+  `docker run --gpus all`, and most free hosts have no GPU. Use a hosted ASR service or a CPU setting for deployment.
+- `docker run --env-file` keeps quotes as part of the value, so write `OPENAI_MODEL=gpt-5.4-mini` without quotes.
+  If keys are rejected inside the container, check that `.env` does not use Windows (CRLF) line endings.
+- Platforms such as Render or Railway set `PORT` themselves. Check your host's documentation for its port setting.
+
+## Latency
+
+Target: under 3 s from end of speech to first audio, for turns without tools (a tool call costs a second LLM round trip).
+
+| Stage | Where it is logged | Measured so far |
+|---|---|---|
+| End-of-speech wait | `ASRConfig.silence_ms = 600` | Setting only |
+| ASR | `src/asr/report.md` | Yes, 3 models (lowest runs: about 0.4 s to 3.6 s) |
+| Brain first token | `[llm] first token: …s` | Printed, not recorded |
+| TTS first sentence | `[TTS …]` line, in ms | Printed, not recorded |
+| End to end | `[Latency] … [PASS/SLOW]` in `main.py` | **Not reliable yet**, see the report |
+
+Full details, the budget arithmetic and the measurement plan are in [docs/LATENCY_REPORT.md](docs/LATENCY_REPORT.md).
+
+## Known limitations
+
+- **One conversation per Brain.** The pending email/Telegram action is stored on the Brain and LLM objects, with no
+  session id and no expiry. A multi-user server must create one Brain per session, or the confirmation state must be
+  stored per session.
+- **ASR is GPU-only today** (`device="cuda"`) and `listen()` is not implemented.
+- **TTS needs internet.** `TTSConfig.engine` defaults to `"azure"`, but only edge-tts is implemented.
+- **Email and Telegram sending has been tested with mocks only.** A live test with real keys is still to do.
+- **The conversation database is not connected to the Brain.** `src/brain/database/init_db.py` refers to an undefined
+  `config`, and the scripts in `scripts/` were written for the earlier database-backed Brain.
+- Latency has not been validated end to end.
+
+## Roadmap
+
+See [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) for the original plan. Next steps:
+the end-to-end benchmark CSV, the FastAPI + WebSocket server with the male/female selector and live latency display,
+FAQ grounding with human escalation, live email and Telegram tests, and the LaTeX report.

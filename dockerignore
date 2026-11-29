@@ -1,0 +1,26 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# VCS / editor
+.git
+.gitignore
+.vscode
+.idea
+
+# Python caches and virtual environments
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+
+# not needed at runtime
+tests/
+scripts/
+docs/
+src/asr/tests/
+*.m4a
+*.wav
+project_structure.txt

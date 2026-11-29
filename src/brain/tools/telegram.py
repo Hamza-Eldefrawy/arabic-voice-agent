@@ -1,9 +1,7 @@
-
 import requests
 
 from langchain_core.tools import tool
 from src.config import settings
-
 
 @tool
 def send_telegram(message: str) -> str:
@@ -14,7 +12,6 @@ def send_telegram(message: str) -> str:
         "Read this to the user and ask for confirmation. "
         "It has NOT been sent."
     )
-
 
 def send_telegram_now(message):
 
@@ -41,3 +38,5 @@ def send_telegram_now(message):
 
     except requests.RequestException:
         raise RuntimeError("Telegram network error") from None
+
+    return "Telegram message sent successfully."
