@@ -34,7 +34,9 @@ class MockTTS(TTS):
             wav_file.setframerate(self.sample_rate)
             frames = bytearray()
             for i in range(num_samples):
-                sample = int(16000 * math.sin(2 * math.pi * freq * i / self.sample_rate))
+                sample = int(
+                    16000 * math.sin(2 * math.pi * freq * i / self.sample_rate)
+                )
                 frames.extend(struct.pack("<h", sample))
             wav_file.writeframes(bytes(frames))
 
@@ -53,7 +55,7 @@ class EdgeTTSService(TTS):
 
     def __init__(self, config=None):
         self.sample_rate = getattr(config, "sample_rate", 24000)
-        self.rate = getattr(config, "rate", "+15%")
+        self.rate = getattr(config, "rate", "-10%")
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._loop.run_forever, daemon=True)
         self._thread.start()
@@ -92,7 +94,7 @@ class EdgeTTSService(TTS):
         latency_ms = (time.perf_counter() - start) * 1000
         print(f"[TTS | {voice_name}] '{clean_text}' -> {latency_ms:.1f} ms")
         return TTSResponse(audio=wav_buf.getvalue(), sample_rate=decoded.sample_rate)
-    
+
     def synthesize_stream(self, request: TTSRequest):
         """Yields decoded 24kHz 16-bit mono PCM chunks as Edge-TTS streams MP3 packets."""
         clean_text = normalize_arabic_text(request.text)
@@ -113,63 +115,3 @@ class EdgeTTSService(TTS):
         # Yield in 4KB playable PCM chunks
         for i in range(0, len(pcm_bytes), 4096):
             yield pcm_bytes[i : i + 4096]
-
-
-class OpenAITTSService(TTS):
-    """Alternative OpenAI TTS engine (gpt-4o-mini-tts / tts-1) for benchmarking."""
-
-    VOICE_MAP = {
-        "female": "nova",
-        "male": "onyx",
-    }
-
-    def __init__(self, api_key: str, base_url: str = "https://api.openai.com/v1", model: str = "tts-1"):
-        self.client = OpenAI(api_key=api_key, base_url=base_url)
-        self.model = model
-        self.sample_rate = 24000
-
-    def synthesize(self, request: TTSRequest) -> TTSResponse:
-        start = time.perf_counter()
-        clean_text = normalize_arabic_text(request.text)
-        if not clean_text:
-            return TTSResponse(audio=b"", sample_rate=self.sample_rate)
-
-        voice = self.VOICE_MAP.get((request.voice_id or "female").lower(), "nova")
-        with self.client.audio.speech.with_streaming_response.create(
-            model=self.model,
-            voice=voice,
-            input=clean_text,
-            response_format="pcm",
-            speed=1.08,
-        ) as response:
-            pcm_bytes = response.read()
-
-        wav_buf = io.BytesIO()
-        with wave.open(wav_buf, "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(self.sample_rate)
-            wf.writeframes(pcm_bytes)
-
-        latency_ms = (time.perf_counter() - start) * 1000
-        print(f"[OpenAI TTS ({self.model}) | {voice}] '{clean_text}' -> {latency_ms:.1f} ms")
-        return TTSResponse(audio=wav_buf.getvalue(), sample_rate=self.sample_rate)
-
-    def synthesize_stream(self, request: TTSRequest):
-        """Yields raw 24kHz 16-bit mono PCM chunks as soon as OpenAI streams them."""
-        clean_text = normalize_arabic_text(request.text)
-        if not clean_text:
-            return
-
-        voice = self.VOICE_MAP.get((request.voice_id or "female").lower(), "nova")
-
-        with self.client.audio.speech.with_streaming_response.create(
-            model=self.model,
-            voice=voice,
-            input=clean_text,
-            response_format="pcm",
-            speed=1.08,
-        ) as response:
-            for chunk in response.iter_bytes(chunk_size=4096):
-                if chunk:
-                    yield chunk
