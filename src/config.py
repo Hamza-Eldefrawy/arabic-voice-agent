@@ -2,9 +2,9 @@ from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class ASRConfig(BaseModel):
-    engine: str = "whisper"        # "whisper" or "hubert"
-    hubert_model: str = ""
-    model: str = "small"
+    engine: str = "hubert"        # "whisper" or "hubert"
+    hubert_model: str = "omarxadel/hubert-large-arabic-egyptian"
+    model: str = "large-v3-turbo" # large-v3-turbo, small, medium, large-v2, large-v3, large-v3-turbo
     language: str = "ar"
     beam_size: int = 1
     silence_ms: int = 600           # end of speech

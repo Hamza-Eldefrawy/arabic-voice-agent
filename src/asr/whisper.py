@@ -39,14 +39,12 @@ class FasterWhisperASR(SegmentedASR):
     def __init__(
         self,
         source: AudioSource,
-        model_size: str | None = None,
         cfg: ASRConfig | None = None,
         device: str = "cuda",
         compute_type: str = "int8_float16",  # int8_float16, float16
     ):
         super().__init__(source, cfg)
-        model = model_size or self.cfg.model_size
-        self.model = WhisperModel(model, device=device, compute_type=compute_type)
+        self.model = WhisperModel(self.cfg.model, device=device, compute_type=compute_type)
 
     def transcribe(self, request: ASRRequest) -> ASRResponse:
         """Bytes (WAV) in, text out. For tests, benchmarks and WER, no mic needed."""

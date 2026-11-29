@@ -1,5 +1,6 @@
 import logging
 import threading
+import time
 from abc import abstractmethod
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -38,6 +39,7 @@ class SegmentedASR(ASR):
         self.pool = ThreadPoolExecutor(max_workers=1)  # one worker: ordered, one model call at a time
         self._model_lock = threading.Lock()  # subclasses use it around every model call
         self._ctx = ""
+        self.last_speech_at = 0.0  # time.perf_counter() of the last frame that had speech
 
     # ------------------------------------------------------------------ public
 
@@ -94,6 +96,7 @@ class SegmentedASR(ASR):
                 if speech:
                     seg_speech += 1
                     silence_ms = 0
+                    self.last_speech_at = time.perf_counter()
                 else:
                     silence_ms += FRAME_MS
 
