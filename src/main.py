@@ -109,9 +109,9 @@ if __name__ == "__main__":
     from src.brain.brain import Brain
     from src.brain.llm import LLM
     from src.tts.tts_engine import EdgeTTSService
-    from src.asr.asr_engine import WhisperASR  # Replace with Dev 1's ASR class name if different
+    from src.asr.whisper import FasterWhisperASR  # Replace with Dev 1's ASR class name if different
 
-    asr = WhisperASR()
+    asr = FasterWhisperASR()
     llm = LLM(settings)
     brain = Brain(llm=llm, memory=None, system_prompt_path=settings.brain.system_prompt_path)
     tts = EdgeTTSService()

@@ -38,8 +38,8 @@ class FasterWhisperASR(SegmentedASR):
 
     def __init__(
         self,
-        model_size: str,
         source: AudioSource,
+        model_size: str | None = None,
         cfg: ASRConfig | None = None,
         device: str = "cuda",
         compute_type: str = "int8_float16",  # int8_float16, float16
