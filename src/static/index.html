@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Agent Test</title>
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mut:#6b7280;--card:#f3f4f6;--acc:#2563eb;--ok:#16a34a;--warn:#d97706;--err:#dc2626;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#111214;--fg:#ececec;--mut:#9ca3af;--card:#1e2024}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px;display:flex;flex-direction:column;gap:12px;height:100vh}
+h1{font-size:18px;margin:0}
+.bar{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1;min-width:140px;padding:8px 10px;border:1px solid var(--mut);border-radius:8px;background:var(--bg);color:var(--fg)}
+#voice{flex:0 0 190px}
+button{padding:8px 18px;border:0;border-radius:8px;background:var(--acc);color:#fff;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5}
+.status{display:flex;gap:10px;align-items:center;color:var(--mut);font-size:13px;flex-wrap:wrap}
+#dot{width:10px;height:10px;border-radius:50%;background:var(--mut)}
+#dot.on{background:var(--ok)}#dot.think{background:var(--warn)}#dot.speak{background:var(--acc)}
+#live{min-height:24px;padding:6px 10px;border-radius:8px;border:1px dashed var(--mut);color:var(--mut)}
+#log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:85%;padding:8px 12px;border-radius:12px;background:var(--card);white-space:pre-wrap}
+.msg.user{align-self:flex-end;background:var(--acc);color:#fff}
+.msg.error{align-self:center;background:none;color:var(--err);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Arabic Voice Agent: test client</h1>
+  <div class="bar">
+    <input id="url" aria-label="WebSocket URL">
+    <input id="voice" list="voices" value="female" aria-label="Voice id">
+    <datalist id="voices"><option value="female"><option value="male"><option value="ar-EG-SalmaNeural"><option value="ar-EG-ShakirNeural"></datalist>
+    <button id="btn">Connect</button>
+  </div>
+  <div class="status"><span id="dot"></span><span id="state">Disconnected</span><span id="stats"></span><span id="lat"></span></div>
+  <div id="live" dir="auto"></div>
+  <div id="log"></div>
+</main>
+<script>
+// Worklet code runs in the audio thread: float samples at the device rate -> PCM16, 16 kHz, 512-sample frames
+const WORKLET = `
+class P extends AudioWorkletProcessor{
+  constructor(){super();this.r=sampleRate/16000;this.acc=0;this.n=0;this.pos=0;this.buf=new Int16Array(512);this.i=0}
+  process(inputs){
+    const ch=inputs[0][0]; if(!ch) return true;
+    for(let k=0;k<ch.length;k++){
+      this.acc+=ch[k];this.n++;this.pos++;
+      if(this.pos>=this.r){
+        this.pos-=this.r;
+        const s=Math.max(-1,Math.min(1,this.acc/this.n));
+        this.buf[this.i++]=s<0?s*32768:s*32767;
+        this.acc=0;this.n=0;
+        if(this.i===512){this.port.postMessage(this.buf.slice().buffer);this.i=0}
+      }
+    }
+    return true;
+  }
+}
+registerProcessor("pcm16",P);`;
+
+const $ = id => document.getElementById(id);
+const url = $("url"), voice = $("voice"), btn = $("btn"), live = $("live"), log = $("log");
+url.value = (location.protocol === "https:" ? "wss://" : "ws://") + (location.host || "localhost:8000") + "/ws";
+
+let ws, ctx, node, stream;
+let gate = false;          // true: do not send mic audio (agent is thinking or speaking)
+let sent = 0;              // 1 frame = 1 KB
+let queue = [], playing = false, turnEnded = false;
+let tFinal = 0, waitingAudio = false;
+
+function setState(text, cls = "") { $("state").textContent = text; $("dot").className = cls; }
+function addLine(cls, text) {
+  const d = document.createElement("div");
+  d.className = "msg " + cls; d.dir = "auto"; d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight;
+}
+function sendVoice() { if (ws && ws.readyState === 1 && voice.value.trim()) ws.send(JSON.stringify({type: "config", voice: voice.value.trim()})); }
+
+async function start() {
+  btn.disabled = true; setState("Connecting");
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, channelCount: 1}});
+    ctx = new AudioContext(); await ctx.resume();
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], {type: "application/javascript"})));
+    node = new AudioWorkletNode(ctx, "pcm16");
+    ctx.createMediaStreamSource(stream).connect(node);
+    node.connect(ctx.destination);   // the node must be connected to run; it outputs silence
+    node.port.onmessage = e => { if (!gate && ws && ws.readyState === 1) { ws.send(e.data); sent++; } };
+  } catch (err) { addLine("error", "Mic error: " + err.message); return stop(); }
+
+  ws = new WebSocket(url.value);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => { btn.textContent = "Disconnect"; btn.disabled = false; setState("Connected", "on"); sendVoice(); };
+  ws.onmessage = onMsg;
+  ws.onerror = () => addLine("error", "WebSocket error");
+  ws.onclose = ev => { addLine("error", "Closed (" + ev.code + (ev.reason ? ": " + ev.reason : "") + ")"); stop(); };
+}
+
+function stop() {
+  gate = false; queue = []; playing = false; turnEnded = false;
+  if (ws) { ws.onclose = null; ws.close(); ws = null; }
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (ctx) ctx.close();
+  stream = ctx = node = null;
+  btn.textContent = "Connect"; btn.disabled = false; setState("Disconnected"); live.textContent = "";
+}
+
+function onMsg(e) {
+  if (typeof e.data !== "string") {                       // one WAV per sentence
+    if (waitingAudio) { $("lat").textContent = "text to first audio: " + ((performance.now() - tFinal) / 1000).toFixed(2) + " s"; waitingAudio = false; }
+    queue.push(e.data); pump(); return;
+  }
+  const m = JSON.parse(e.data);
+  if (m.type === "status") {
+    if (m.state === "listening") setState("Listening", "on");
+    else { gate = true; setState("Thinking", "think"); }
+  } else if (m.type === "transcript") {
+    if (!m.final) live.textContent = m.text;
+    else { live.textContent = ""; if (m.text) { addLine("user", m.text); tFinal = performance.now(); waitingAudio = true; } }
+  } else if (m.type === "reply") addLine("agent", m.text);
+  else if (m.type === "error") addLine("error", m.message);
+  else if (m.type === "turn_end") { turnEnded = true; maybeDone(); }
+}
+
+async function pump() {
+  if (playing) return;
+  playing = true; gate = true; setState("Speaking", "speak");
+  while (queue.length) {
+    try {
+      const buf = await ctx.decodeAudioData(queue.shift());
+      await new Promise(res => { const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.onended = res; s.start(); });
+    } catch (err) { addLine("error", "Playback error: " + err.message); }
+  }
+  playing = false; maybeDone();
+}
+
+// Tell the server only when turn_end arrived AND everything has been played
+function maybeDone() {
+  if (turnEnded && !playing && !queue.length && ws && ws.readyState === 1) {
+    turnEnded = false; gate = false;
+    ws.send(JSON.stringify({type: "playback_done"}));
+  }
+}
+
+btn.onclick = () => ws ? stop() : start();
+voice.onchange = sendVoice;
+setInterval(() => { $("stats").textContent = ws ? sent + " KB sent" : ""; }, 500);
+</script>
+</body>
+</html>
