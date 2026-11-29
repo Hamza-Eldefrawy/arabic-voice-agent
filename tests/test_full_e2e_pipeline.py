@@ -50,11 +50,18 @@ def test_full_end_to_end_asr_brain_tts_pipeline():
         "تمام، عايز أكلم موظف من خدمة العملاء لو سمحت.",
     ]
 
-    # Pre-generate spoken Egyptian Arabic WAV fixtures for reproducible ASR benchmarking
-    spoken_fixtures = [
-        (text, tts.synthesize(TTSRequest(text=text, voice_id="male")).audio)
-        for text in customer_utterances
-    ]
+    # Cache spoken Egyptian Arabic WAV fixtures on disk so subsequent runs skip fixture synthesis
+    fixture_dir = Path("tests/fixtures")
+    fixture_dir.mkdir(parents=True, exist_ok=True)
+
+    spoken_fixtures = []
+    for idx, text in enumerate(customer_utterances):
+        wav_path = fixture_dir / f"customer_turn_{idx + 1}.wav"
+        if not wav_path.exists():
+            time.sleep(0.5)
+            wav_bytes = tts.synthesize(TTSRequest(text=text, voice_id="male")).audio
+            wav_path.write_bytes(wav_bytes)
+        spoken_fixtures.append((text, wav_path.read_bytes()))
 
     Path("benchmarks").mkdir(exist_ok=True)
     csv_path = Path("benchmarks/full_e2e_pipeline.csv")

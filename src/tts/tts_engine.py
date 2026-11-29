@@ -7,8 +7,8 @@ import wave
 import asyncio
 import threading
 import edge_tts
+from edge_tts.exceptions import NoAudioReceived
 import miniaudio
-from openai import OpenAI
 
 from src.interfaces.tts import TTS
 from src.interfaces.schema import TTSRequest, TTSResponse
@@ -61,12 +61,20 @@ class EdgeTTSService(TTS):
         self._thread.start()
 
     async def _generate_mp3_bytes(self, text: str, voice_name: str) -> bytes:
-        communicate = edge_tts.Communicate(text=text, voice=voice_name, rate=self.rate)
-        mp3_chunks = bytearray()
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                mp3_chunks.extend(chunk["data"])
-        return bytes(mp3_chunks)
+        for attempt in range(3):
+            try:
+                communicate = edge_tts.Communicate(text=text, voice=voice_name, rate=self.rate)
+                mp3_chunks = bytearray()
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio":
+                        mp3_chunks.extend(chunk["data"])
+                if mp3_chunks:
+                    return bytes(mp3_chunks)
+            except NoAudioReceived:
+                if attempt == 2:
+                    raise
+                await asyncio.sleep(0.35 * (attempt + 1))
+        raise NoAudioReceived(f"No audio received from EdgeTTS for '{text}' after retries.")
 
     def synthesize(self, request: TTSRequest) -> TTSResponse:
         start = time.perf_counter()
