@@ -1,16 +1,39 @@
+# src/brain/prompt_builder.py
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
+
 class PromptBuilder:
 
-    def __init__(self, system_prompt_path):
-        path = Path(system_prompt_path)
+    def __init__(self, system_prompt_path, faq_path="src/brain/data/faq_policy.md"):
+        prompt_file = Path(system_prompt_path)
+        if not prompt_file.is_absolute():
+            prompt_file = PROJECT_ROOT / prompt_file
 
-        if not path.is_absolute():
-            path = PROJECT_ROOT / path
+        base_prompt = prompt_file.read_text(encoding="utf-8").strip()
 
-        self.system_prompt = path.read_text(encoding="utf-8")
+        faq_file = Path(faq_path)
+        if not faq_file.is_absolute():
+            faq_file = PROJECT_ROOT / faq_file
+
+        faq_content = faq_file.read_text(encoding="utf-8").strip() if faq_file.exists() else ""
+
+        sections = [base_prompt]
+        if faq_content:
+            sections.append(
+                "=== قاعدة معرفة الشركة (التزم بهذه المعلومات فقط ولا تخترع أرقام أو سياسات) ===\n"
+                + faq_content
+            )
+
+        sections.append(
+            "=== تعليمات الرد الصوتي والتحويل ===\n"
+            "- رد باللهجة المصرية المهذبة والمختصرة (جملتين أو تلاتة بحد أقصى بدون رموز أو تنسيق Markdown).\n"
+            "- لو السؤال مش موجود في قاعدة المعرفة أو العميل طلب التحدث مع موظف بشري، استخدم أداة التحويل escalate_to_human فوراً ولا تخمن."
+            "- ممنوع استخدام البحث في الإنترنت (web_search) لطلبات التحويل أو الأسئلة الخاصة بالشركة."
+        )
+
+        self.system_prompt = "\n\n".join(sections)
 
     def build(self, req):
         messages = [
