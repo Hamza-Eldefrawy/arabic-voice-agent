@@ -23,7 +23,8 @@ class BrainConfig(BaseModel):
     system_prompt_path: str = "src/brain/prompts/system_ar.txt"
 
 class TTSConfig(BaseModel):
-    engine: str = "azure"
+    engine: str = "openai"
+    model: str = "tts-1"
     voice_id: str = "female"
     language: str = "ar"
 
