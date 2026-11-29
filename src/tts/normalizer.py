@@ -4,7 +4,8 @@ import re
 def normalize_arabic_text(text: str) -> str:
     """Cleans LLM text so TTS pronounces symbols and punctuation naturally."""
     # 1. Remove any stray markdown formatting (*, #, _, `)
-    text = re.sub(r"[*#_`~]", "", text)
+    # Inside normalize_arabic_text(text: str) -> str:
+    text = re.sub(r"\{.*?\}", "", text, flags=re.DOTALL)
 
     # 2. Replace common symbols with spoken Arabic equivalents
     replacements = {

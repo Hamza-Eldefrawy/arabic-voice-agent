@@ -1,0 +1,15 @@
+--extra-index-url https://download.pytorch.org/whl/cu126
+
+faster-whisper
+av<17
+silero-vad
+numpy
+sounddevice
+soundfile
+transformers
+torch
+torchaudio
+
+# CUDA 12 runtime libraries for faster-whisper / ctranslate2 on Windows
+nvidia-cublas-cu12
+nvidia-cudnn-cu12
