@@ -222,8 +222,6 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Tests
-tests/
 
 # Scripts
 scripts/
