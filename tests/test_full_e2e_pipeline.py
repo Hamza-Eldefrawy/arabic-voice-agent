@@ -7,10 +7,12 @@ import sounddevice as sd
 
 from src.config import settings
 from src.interfaces.schema import (
+    ASRRequest,
     BrainRequest,
     ConversationMessage,
     TTSRequest,
 )
+from src.asr.factory import build_asr
 from src.brain.brain import Brain
 from src.brain.llm import LLM
 from src.tts.tts_engine import EdgeTTSService
@@ -20,38 +22,17 @@ from src.main import split_into_sentences
 PLAY_AUDIO = True
 
 
-def _load_asr_engine():
-    """Loads Dev 1's ASR engine from src/asr/factory.py."""
-    from src.asr import factory as asr_factory
-
-    if hasattr(asr_factory, "ASRFactory"):
-        return asr_factory.ASRFactory.create(settings)
-    if hasattr(asr_factory, "create_asr"):
-        return asr_factory.create_asr(settings)
-    raise ImportError("Update _load_asr_engine() to match the builder function in src/asr/factory.py")
-
-
-def _transcribe_wav_bytes(asr, wav_bytes: bytes) -> str:
-    """Calls Dev 1's ASR transcription method on WAV audio bytes."""
-    if hasattr(asr, "transcribe_bytes"):
-        resp = asr.transcribe_bytes(wav_bytes)
-    elif hasattr(asr, "transcribe"):
-        resp = asr.transcribe(wav_bytes)
-    else:
-        raise AttributeError("Update _transcribe_wav_bytes() to match Dev 1's ASR method name")
-    return resp.text if hasattr(resp, "text") else str(resp)
-
-
 @pytest.mark.live
 def test_full_end_to_end_asr_brain_tts_pipeline():
     """
     Full 3-Module Integration & Latency Benchmark:
-    Spoken Egyptian Arabic Audio -> ASR -> Brain (FAQ + Streaming) -> Sentence Splitter -> EdgeTTS Stream
+    Spoken Egyptian Arabic Audio -> ASR (transcribe) -> Brain (FAQ + Streaming) -> Splitter -> EdgeTTS Stream
     """
     if not settings.openai_api_key:
         pytest.skip("OPENAI_API_KEY not set in .env")
 
-    asr = _load_asr_engine()
+    # source=None because we pass WAV bytes directly via ASRRequest
+    asr = build_asr(source=None, cfg=settings.asr)
     tts = EdgeTTSService()
     llm = LLM(settings)
     brain = Brain(
@@ -69,7 +50,7 @@ def test_full_end_to_end_asr_brain_tts_pipeline():
         "تمام، عايز أكلم موظف من خدمة العملاء لو سمحت.",
     ]
 
-    # Pre-generate clean spoken WAV fixtures for each customer turn
+    # Pre-generate spoken Egyptian Arabic WAV fixtures for reproducible ASR benchmarking
     spoken_fixtures = [
         (text, tts.synthesize(TTSRequest(text=text, voice_id="male")).audio)
         for text in customer_utterances
@@ -96,8 +77,9 @@ def test_full_end_to_end_asr_brain_tts_pipeline():
             # 1. START E2E CLOCK (User finishes speaking)
             t_speech_end = time.perf_counter()
 
-            # 2. MODULE 1: ASR (Speech -> Arabic Text)
-            transcript = _transcribe_wav_bytes(asr, user_wav).strip()
+            # 2. MODULE 1: ASR (WAV Bytes -> Arabic Text)
+            asr_resp = asr.transcribe(ASRRequest(audio=user_wav))
+            transcript = (asr_resp.text or "").strip()
             t_asr_done = time.perf_counter()
             asr_dur = t_asr_done - t_speech_end
             assert len(transcript) > 0, f"ASR returned empty transcript for: {expected_text}"
