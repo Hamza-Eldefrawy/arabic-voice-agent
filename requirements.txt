@@ -1,5 +1,18 @@
 # Runtime dependencies for the Arabic Voice Agent.
 # Versions are the ones the test suite was run against (Python 3.12).
+--extra-index-url https://download.pytorch.org/whl/cu126
+
+# --- ASR ---
+faster-whisper
+av<17
+silero-vad
+soundfile
+transformers
+torch
+torchaudio
+# CUDA 12 runtime libraries for faster-whisper / ctranslate2 on Windows
+nvidia-cublas-cu12
+nvidia-cudnn-cu12
 
 # --- Brain (LLM + tools) ---
 openai==3.60.0

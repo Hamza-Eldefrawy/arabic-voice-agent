@@ -1,3 +1,5 @@
+import re
+
 from src.interfaces.brain import Brain as BrainInterface
 from src.interfaces.schema import BrainRequest, BrainChunk
 
@@ -6,14 +8,16 @@ from src.brain.tools.email import send_email_now
 from src.brain.tools.telegram import send_telegram_now
 
 FALLBACK = "عذراً، حصلت مشكلة صغيرة. ممكن تعيد كلامك؟"
+ARABIC_DIACRITICS_RE = re.compile(r"[\u064B-\u065F\u0670]")
 
 def normalize_confirmation(text):
-    text = text.strip().lower()
+    text = ARABIC_DIACRITICS_RE.sub("", text.strip().lower())
 
     text = text.replace("أ", "ا")
     text = text.replace("إ", "ا")
     text = text.replace("آ", "ا")
     text = text.replace("ى", "ي")
+    text = text.replace("ة", "ه")
 
     for char in "؟?!.,،؛;":
         text = text.replace(char, "")
@@ -24,30 +28,35 @@ def normalize_confirmation(text):
 APPROVALS = {
     normalize_confirmation(phrase)
     for phrase in {
-        "yes", "yeah", "confirm", "approved", "send it",
-        "أيوه", "ايوه", "أيوة", "ايوة", "نعم",
-        "موافق", "موافقة",
-        "ابعت", "ابعته", "ابعتيها", "ابعثها",
-        "ابعتها", "ارسل", "ارسله", "ارسلها",
-        "تمام ابعت", "تمام ابعته", "تمام ابعتها",
-        "أيوه ابعته", "أيوه ابعتها", "أيوه ابعت",
-        "ايوه ابعته", "ايوه ابعتها", "ايوه ابعت",
+        "yes", "yeah", "yep", "ok", "okay", "sure", "confirm", "approved", "send", "send it",
+        "أيوه", "ايوه", "أيوة", "ايوة", "اه", "آه", "نعم", "أكيد", "اكيد", "طبعاً", "طبعا",
+        "موافق", "موافقة", "تمام", "ماشي", "حاضر", "يلا", "نفذ",
+        "ابعت", "ابعته", "ابعتيها", "ابعثها", "ابعتها", "ارسل", "ارسله", "ارسلها",
     }
 }
 
 REJECTIONS = {
     normalize_confirmation(phrase)
     for phrase in {
-        "no", "nope", "reject", "cancel",
-        "لا", "لأ", "الغاء", "إلغاء",
-        "الغيه", "الغى",
-        "مش موافق", "مش موافقة",
-        "مش عايز", "مش عايزة",
-        "لا الغيه", "لا الغيها",
-        "لا ابعت", "لا تبعت", "لا ترسل",
-        "مش عايز تبعت", "مش عايزة تبعت",
+        "no", "nope", "reject", "cancel", "stop", "dont", "don't",
+        "لا", "لأ", "الغاء", "إلغاء", "الغي", "الغيه", "الغيها", "الغى",
+        "بلاش", "مش", "مرفوض", "ارفض", "توقف", "كفاية",
     }
 }
+
+
+def classify_confirmation(text: str) -> str | None:
+    """Return 'approve', 'reject', or None using normalized phrase and token matching."""
+    norm = normalize_confirmation(text)
+    if not norm:
+        return None
+    tokens = set(norm.split())
+    # Check rejection first so phrases like "لا تبعت" or "مش موافق" never approve
+    if norm in REJECTIONS or (tokens & REJECTIONS):
+        return "reject"
+    if norm in APPROVALS or (tokens & APPROVALS):
+        return "approve"
+    return None
 
 class Brain(BrainInterface):
 
@@ -98,9 +107,10 @@ class Brain(BrainInterface):
     def respond(self, req: BrainRequest):
 
         if self.pending_action is not None:
-            answer = normalize_confirmation(req.user_message)
+            decision = classify_confirmation(req.user_message)
+            print(f"[brain] pending confirmation: {req.user_message!r} -> {decision}")
 
-            if answer in APPROVALS:
+            if decision == "approve":
                 action = self.pending_action
 
                 self.pending_action = None
@@ -122,7 +132,7 @@ class Brain(BrainInterface):
                 yield BrainChunk(text=response)
                 return
 
-            if answer in REJECTIONS:
+            if decision == "reject":
                 self.pending_action = None
                 response = "تم إلغاء الإجراء. لم يتم إرسال أي شيء."
 
