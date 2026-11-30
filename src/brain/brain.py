@@ -94,7 +94,7 @@ class Brain(BrainInterface):
                 receiver_email=receiver,
                 subject=args["subject"],
                 message=args["message"]
-            )
+            )       
 
         if tool_name == "send_telegram":
             return send_telegram_now(
