@@ -1,0 +1,25 @@
+# --- ASR: Faster-Whisper CPU ---
+faster-whisper
+av<17
+
+# --- API ---
+fastapi
+
+# --- Brain (LLM + tools) ---
+openai
+langchain-core
+langchain-tavily
+requests>=2.32,<3
+
+# --- Config / schemas ---
+pydantic
+pydantic-settings
+python-dotenv
+email-validator
+
+# --- TTS ---
+edge-tts
+
+# --- Database ---
+sqlalchemy
+psycopg[binary]
