@@ -208,3 +208,29 @@ Full details, the budget arithmetic and the measurement plan are in [docs/LATENC
 See [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) for the original plan. Next steps:
 the end-to-end benchmark CSV, the FastAPI + WebSocket server with the male/female selector and live latency display,
 FAQ grounding with human escalation, live email and Telegram tests, and the LaTeX report.
+
+
+## OpenAI ASR & Deployment
+
+### ASR Provider Configuration
+Set the ASR engine in `.env` (or environment variables):
+
+```env
+OPENAI_API_KEY=your_openai_api_key
+ASR__ENGINE=openai
+ASR__OPENAI_MODEL=gpt-4o-mini-transcribe
+ASR__LANGUAGE=ar
+```
+
+- `ASR__ENGINE`: `"openai"` (API-based, recommended for cloud/CPU), `"whisper"` (local Faster-Whisper), or `"hubert"` (local HuggingFace HuBERT).
+- `ASR__OPENAI_MODEL`: Defaults to `gpt-4o-mini-transcribe` (supports Modern Standard and Egyptian Arabic).
+
+### Running Locally
+```bash
+uvicorn src.server:app --host 0.0.0.0 --port 8000
+```
+
+### Deploying on Vercel
+- Set `OPENAI_API_KEY` and `ASR__ENGINE=openai` in Vercel Environment Variables.
+- `requirements.txt` contains only lightweight production dependencies (no PyTorch, CUDA, or Faster-Whisper).
+- **Note on WebSockets & Streaming:** `OpenAIASR` performs **utterance-level transcription** (collects one complete utterance via energy-based endpointing, converts PCM16 to WAV in-memory, and emits a single `is_final=True` response) rather than true streaming partials. Also, `src/server.py` uses WebSockets (`/ws`), so the FastAPI backend should be hosted on a WebSocket-capable container/host (e.g. Railway/Fly.io/Render) if you deploy the static UI on Vercel.

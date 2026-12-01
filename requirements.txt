@@ -1,7 +1,3 @@
-# --- ASR: Faster-Whisper CPU ---
-faster-whisper
-av<17
-
 # --- API ---
 fastapi
 
