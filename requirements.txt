@@ -19,6 +19,8 @@ email-validator
 
 # --- TTS ---
 edge-tts
+miniaudio==1.73
+numpy==2.5.5
 
 # --- Database ---
 sqlalchemy
