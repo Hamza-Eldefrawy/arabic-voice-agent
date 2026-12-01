@@ -8,6 +8,13 @@ and answers with a male or female voice.
 **Main requirement:** under 3 seconds from the end of the user's speech to the start of the agent's voice.
 See [docs/LATENCY_REPORT.md](docs/LATENCY_REPORT.md) for what has and has not been measured.
 
+## Live Demo
+
+- **Live Deployment:** https://arabic-voice-ai.vercel.app/
+
+![Voice Agent UI - Start](docs/screenshot-1.png)
+![Voice Agent UI - Active Session](docs/screenshot-2.png)
+
 ## Project status
 
 | Component | State |
