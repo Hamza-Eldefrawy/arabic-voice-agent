@@ -40,8 +40,8 @@ class FasterWhisperASR(SegmentedASR):
         self,
         source: AudioSource,
         cfg: ASRConfig | None = None,
-        device: str = "cuda",
-        compute_type: str = "int8_float16",  # int8_float16, float16
+        device: str = "cpu",
+        compute_type: str = "int8",  # int8_float16, float16 -> GPU, int8 -> CPU
     ):
         super().__init__(source, cfg)
         self.model = WhisperModel(self.cfg.model, device=device, compute_type=compute_type)
