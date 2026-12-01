@@ -273,7 +273,9 @@ async function start() {
     node.port.onmessage = e => { if (!gate && ws && ws.readyState === 1) ws.send(e.data); };
   } catch (err) { addLine("e", "The microphone did not start. Allow access and use localhost or https."); return stop(true); }
 
-  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + ("localhost:8000") + "/ws");
+  const wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
+
+  ws = new WebSocket(`${wsProtocol}//${location.host}/ws`);
   ws.binaryType = "arraybuffer";
   ws.onopen = () => {
     $("skel").hidden = true; setState("Listening", true);
