@@ -29,6 +29,8 @@ from src.asr.sources import QueueSource
 from src.config import settings
 from src.interfaces.schema import ConversationMessage
 from src.pipeline import remember, run_turn
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("server")
@@ -54,6 +56,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
 
 
 class Session:
@@ -182,3 +185,8 @@ async def ws_endpoint(ws: WebSocket):
         # while this thread still uses it.
         await asyncio.to_thread(session.thread.join)
         state.busy.release()
+
+
+
+STATIC_DIR = Path(__file__).parent / "static"
+app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

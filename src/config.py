@@ -23,9 +23,9 @@ class BrainConfig(BaseModel):
     system_prompt_path: str = "src/brain/prompts/system_ar.txt"
 
 class TTSConfig(BaseModel):
-    engine: str = "openai"
-    model: str = "tts-1"
-    voice_id: str = "female"
+    engine: str = "edge"         
+    model: str = "tts-1"          # only used if engine == "openai"
+    voice_id: str = "female"      # "female" or "male"
     language: str = "ar"
 
 class Settings(BaseSettings):
